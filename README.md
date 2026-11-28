@@ -136,6 +136,10 @@ release of the game needs its own addresses in the manifest and hooks, and a new
 - Menu layout adapted from [darkuni's outrun-arcade-recomp](https://github.com/darkuni/outrun-arcade-recomp) (MIT).
 - Xenia testers' compatibility reports for this game pointed at the Direct3D 12 slowdown and
   the importance of VSync.
+- Play-testing on handhelds by [audiowylde2345](https://github.com/audiowylde2345) (ROG Ally X)
+  and [marsjoint](https://github.com/marsjoint) (Steam Deck): their FPS reports, logs and the
+  Xenia VSync tip led to the 30 fps mode, and they tested it on real hardware
+  ([issue #1](https://github.com/nacholuver1/Blitz-TheLeague-II-Recomp/issues/1)).
 - See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
 ## Legal
