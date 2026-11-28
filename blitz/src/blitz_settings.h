@@ -20,6 +20,10 @@ class BlitzSettings : public rex::SettingOwner {
   REX_SETTING(bool, check_updates, true,
               "The launcher asks GitHub for a newer release and offers to install it");
   REX_SETTING(bool, skip_intro, false, "Skip the opening logo video");
+  REX_SETTING(bool, unlock_all, false,
+              "Show every extra as unlocked: bonus modes, touchdown codes, concept art and "
+              "movies. Your save keeps what you really earned, so turning it off puts things "
+              "back (trophies, accolades and challenges are not touched)");
   REX_SETTING(bool, spec_warning, true,
               "At startup, warn when the PC is likely too slow even at 30 fps (no real graphics "
               "chip, a card with under 2 GB, under 6 GB of RAM or under 4 CPU threads). Below "

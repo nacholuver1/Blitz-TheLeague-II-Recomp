@@ -85,6 +85,7 @@ enum Row {
   kSmartWait,
   kLauncherAtStart,
   kSkipIntro,
+  kUnlockAll,
   kCloseMenu,
   kQuit,
 };
@@ -92,11 +93,11 @@ enum Row {
 const std::vector<Row> kLauncherRows = {
     kStartGame, kUpdates, kDisplayMode, kRenderRes,  kFrameRate, kAntiAlias,  kUpscaling, kFiltering,
     kAspect,    kScreenShape, kVolume,  kMuteUnfocused, kAudioBuffer, kFpsCounter,
-    kSmartWait, kLauncherAtStart, kSkipIntro, kQuit};
+    kSmartWait, kLauncherAtStart, kSkipIntro, kUnlockAll, kQuit};
 const std::vector<Row> kInGameRows = {
     kDisplayMode, kRenderRes,  kFrameRate,  kAntiAlias,   kUpscaling, kFiltering,
     kAspect,      kScreenShape, kVolume,     kMuteUnfocused, kAudioBuffer,  kFpsCounter,
-    kSmartWait, kLauncherAtStart, kSkipIntro, kCloseMenu, kQuit};
+    kSmartWait, kLauncherAtStart, kSkipIntro, kUnlockAll, kCloseMenu, kQuit};
 
 constexpr const char* kRestartSettings[] = {"gpu.resolution_scale_x", "gpu.xenos.swap_post_effect",
                                             "blitz.aspect_ratio",
@@ -185,6 +186,7 @@ const char* Label(Row row) {
     case kSmartWait: return "CPU waits";
     case kLauncherAtStart: return "Launcher at startup";
     case kSkipIntro: return "Intro video";
+    case kUnlockAll: return "Unlock all extras";
     case kCloseMenu: return "Close menu";
     case kQuit: return "Quit";
   }
@@ -224,6 +226,7 @@ const char* Note(Row row) {
     case kSmartWait: return "Smart: idle threads sleep (less CPU, cooler laptops). Console: as the Xbox.";
     case kLauncherAtStart: return "Off starts the game directly. F1 / Esc / Guide still open this menu.";
     case kSkipIntro: return "Skip goes straight to loading instead of the opening logo video.";
+    case kUnlockAll: return "Bonus modes, TD codes, concept art and movies. Your save keeps what you earned.";
     case kCloseMenu: return "Back to the game.";
     case kQuit: return nullptr;
   }
@@ -263,6 +266,7 @@ std::string Value(Row row) {
     case kSmartWait: return GetBool("blitz.smart_wait") ? "Smart" : "Console";
     case kLauncherAtStart: return GetBool("blitz.launcher") ? "On" : "Off";
     case kSkipIntro: return GetBool("blitz.skip_intro") ? "Skip" : "Play";
+    case kUnlockAll: return GetBool("blitz.unlock_all") ? "On" : "Off";
     default: return {};
   }
 }
@@ -563,6 +567,7 @@ class BlitzMenu final : public rex::ui::IDialog {
         break;
       }
       case kSkipIntro: SetBool("blitz.skip_intro", !GetBool("blitz.skip_intro")); break;
+      case kUnlockAll: SetBool("blitz.unlock_all", !GetBool("blitz.unlock_all")); break;
       default: return;
     }
     if (const char* rs = RestartSetting(row); rs && RestartPending(rs)) {

@@ -142,6 +142,15 @@
       "defaults": { "blitz/skip_intro": "false" }
     },
     {
+      "id": "unlock_all", "label": "Unlock all extras", "group": "Cheats",
+      "help": "Bonus modes, touchdown codes, concept art and movies show as unlocked. Your save keeps what you really earned, so Off puts things back.",
+      "choices": [
+        { "label": "Off", "set": { "blitz/unlock_all": "false" } },
+        { "label": "On", "set": { "blitz/unlock_all": "true" } }
+      ],
+      "defaults": { "blitz/unlock_all": "false" }
+    },
+    {
       "id": "spec_warning", "label": "Hardware warning", "group": "Video",
       "help": "Warns at startup when this PC is likely too slow even at 30 fps (no real graphics chip, very little video memory or RAM, or few CPU threads). PCs that only miss 60 fps are asked once at first start whether to play at 30 fps.",
       "choices": [

@@ -50,6 +50,10 @@ Settings
   (--gpu.resolution_scale_x=3 --gpu.resolution_scale_y=3) for much faster
   GPUs.
   "Intro video: Skip" skips the opening logo video at startup.
+  "Unlock all extras: On" shows every bonus mode, touchdown code, concept art
+  piece and movie as unlocked. Your save keeps only what you really earned,
+  so switching it Off puts everything back. Trophies, accolades and campaign
+  challenges are not touched.
   "CPU waits: Smart" (the default) lets the game's idle threads sleep instead
   of spinning a whole CPU core each, as they did on the Xbox: about half the
   CPU use, which helps laptops and handhelds keep their speed. "Console"
@@ -70,6 +74,7 @@ Command-line options (every setting in blitz2.toml works as --section.name=value
   --blitz.launcher=false      skip the launcher and start the game directly
   --blitz.check_updates=false no update check this time
   --blitz.skip_intro=true     skip the opening logo video
+  --blitz.unlock_all=true     show every extra as unlocked (save unchanged)
   --ui.fullscreen=true|false  fullscreen or windowed
   --gpu.driver=d3d12          use Direct3D 12 instead of Vulkan (Windows only;
                               much slower in this game)

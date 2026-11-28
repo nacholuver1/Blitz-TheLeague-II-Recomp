@@ -56,6 +56,86 @@ REX_DETOUR(sub_825A9A48, void, (u32 handle, char* fname)) {
 }
 
 // ---------------------------------------------------------------------------
+// Unlock all extras (blitz.unlock_all).
+//
+// The player's profile object (12740 bytes, [0x829BA184 + 4 * player]) holds
+// 353 item slots of 28 bytes from +8, one per unlockable, reached only through
+// sub_8241D510(profile, index). Slot +0 / +4 = 3 / 0 means unlocked (checked
+// against the user's save: Beer Chug, Butterfingaz), FFFFFFFF = locked;
+// slot +20 -> obj, obj+12 -> reward record, record +244 = type (0 bonus
+// modes, 1 movies, 2 concept art, 15 touchdown codes; 6 trophies, 10
+// accolades, 11-14 challenges are left alone).
+//
+// With the setting on, callers that only READ a slot get a copy of it marked
+// 3 / 0 (shadow slots in guest system-heap memory). Callers that earn, set or
+// buy an item (they call the state setter sub_8241E208 or store into the
+// slot) and two unclassified ones keep the real slot, so the save holds only
+// what was really earned and switching off puts everything back.
+// ---------------------------------------------------------------------------
+namespace {
+constexpr u32 kUnlockSlots = 353;
+// Return addresses (ctx.lr) of the accessor calls that write through the slot
+// pointer or aren't classified yet, by enclosing function: sub_822B2F30 ->
+// 822B2F4C; 822B3950 -> 822B3984, 822B39A8; 822C7068 -> 822C7D2C; 823E65E8 ->
+// 823E679C; 8243D470 -> 8243D83C, 8243D880; unclassified 823E1A08 -> 823E1AA8,
+// 8243CFF8 -> 8243D220. Every other one of the 30 call sites only reads.
+constexpr u32 kSlotWriterCallers[] = {
+    0x822B2F4C, 0x822B3984, 0x822B39A8, 0x822C7D2C, 0x823E679C,
+    0x8243D83C, 0x8243D880, 0x823E1AA8, 0x8243D220,
+};
+std::atomic<u32> g_shadow_slots{0};
+std::mutex g_shadow_mutex;
+
+bool UnlockType(u32 type) { return type == 0 || type == 1 || type == 2 || type == 15; }
+
+u32 ShadowSlots() {
+  u32 s = g_shadow_slots.load(std::memory_order_acquire);
+  if (s) return s;
+  std::lock_guard<std::mutex> lock(g_shadow_mutex);
+  s = g_shadow_slots.load(std::memory_order_relaxed);
+  if (!s) {
+    auto* thread = rex::kernel::KernelThread::GetCallingThread();
+    if (!thread) return 0;
+    s = thread->GetAddressSpace()->SystemHeapAlloc(kUnlockSlots * 28);
+    g_shadow_slots.store(s, std::memory_order_release);
+  }
+  return s;
+}
+
+std::mutex g_unlock_log_mutex;
+std::unordered_map<u32, u32> g_unlock_callers;
+}  // namespace
+
+REX_HOOK_RAW(sub_8241D510) {
+  const u32 index = ctx.r4.u32 & 0xFFFF;
+  const u32 caller = static_cast<u32>(ctx.lr);
+  __imp__sub_8241D510(ctx, base);
+  const u32 slot = ctx.r3.u32;
+  if (!slot || !blitz::Settings().unlock_all.Get() || index >= kUnlockSlots) return;
+  for (const u32 writer : kSlotWriterCallers)
+    if (caller == writer) return;
+  if (REX_LOAD_U32(slot) == 3 && REX_LOAD_U32(slot + 4) == 0) return;
+  const u32 obj = REX_LOAD_U32(slot + 20);
+  if (!obj) return;
+  const u32 rec = REX_LOAD_U32(obj + 12);
+  if (!rec || !UnlockType(REX_LOAD_U32(rec + 244))) return;
+  const u32 shadows = ShadowSlots();
+  if (!shadows) return;
+  const u32 copy = shadows + index * 28;
+  // +0/+4 only ever hold 3/0, so a reader on another thread never sees the
+  // real state mid-refresh; the other words follow the real slot.
+  REX_STORE_U32(copy, 3);
+  REX_STORE_U32(copy + 4, 0);
+  for (u32 off = 8; off < 28; off += 4) REX_STORE_U32(copy + off, REX_LOAD_U32(slot + off));
+  ctx.r3.u64 = copy;
+  {
+    std::lock_guard<std::mutex> lock(g_unlock_log_mutex);
+    if (g_unlock_callers[caller]++ == 0)
+      REXLOG_INFO("blitz: unlock_all answers 'unlocked' to caller {:08X} (slot {})", caller, index);
+  }
+}
+
+// ---------------------------------------------------------------------------
 // No lock-wrapper fix needed.
 //
 // Blitz 1 hung a second into boot because its recursive-lock unlock cleared
@@ -542,298 +622,7 @@ REX_HOOK_RAW(sub_82333680) {
   __imp__sub_82333680(ctx, base);
 }
 
-namespace {
-void FieldCacheDump(u8* base);  // dblog diagnostic, below
-}
-
 REX_HOOK_RAW(sub_824B33A0) {
   if (blitz::Settings().frame_diag.Get()) g_frame_diag.presents++;
-  FieldCacheDump(base);
   __imp__sub_824B33A0(ctx, base);
-}
-
-// ---------------------------------------------------------------------------
-// Diagnostic (env REX_BLITZ_DBLOG=1, off otherwise; not a player setting):
-// logs each SQL query the game parses (sub_82478C68 = the database engine's SQL
-// tokenizer: r3 query object, r4 SQL text) with the caller, once per unique
-// (text, caller) pair, plus a running count. Used to find the code that reads
-// the shop database's unlock flags (Extras, Bonus Modes).
-// ---------------------------------------------------------------------------
-namespace {
-bool DbLogEnabled() {
-  static const bool enabled = [] {
-    const char* v = std::getenv("REX_BLITZ_DBLOG");
-    return v && v[0] == '1';
-  }();
-  return enabled;
-}
-
-std::string GuestString(u8* base, u32 addr, size_t max_len = 200) {
-  std::string s;
-  if (addr < 0x40000000u) return s;  // guest stacks live at 0x70000000
-  for (size_t i = 0; i < max_len; ++i) {
-    const char c = static_cast<char>(REX_LOAD_U8(addr + static_cast<u32>(i)));
-    if (c == 0) break;
-    s.push_back((c >= 32 && c < 127) ? c : '?');
-  }
-  return s;
-}
-
-std::mutex g_dblog_mutex;
-std::unordered_map<std::string, u32> g_dblog_seen;
-
-// Field-cache dump (same switch): the shop database's cached field objects,
-// 100 bytes each from 0x828BE6B0 (+0x1C db name, +0x20 SQL, +0x24 column).
-// Checked on the present (game render thread) at most every 2 s; an object
-// whose bytes changed is logged as 25 words, and every word that looks like a
-// guest heap pointer is followed one level (first 8 words), so the vtables
-// name the classes that hold the query results. Objects 80-110 cover the
-// gamemodes, concept and codes tables (unlockflag columns 86, 90, 102).
-constexpr u32 kFieldCache = 0x828BE6B0;
-constexpr u32 kFieldSize = 100;
-constexpr u32 kFieldFirst = 80;
-constexpr u32 kFieldLast = 110;
-constexpr u32 kFieldWords = kFieldSize / 4;
-
-u32 g_field_prev[kFieldLast - kFieldFirst + 1][kFieldWords];
-bool g_field_have = false;
-std::chrono::steady_clock::time_point g_field_next;
-
-bool IsHeapPtr(u32 v) { return v >= 0x40000000u && v < 0x80000000u && (v & 3) == 0; }
-
-// A guest heap pointer can point at an unmapped page (first run crashed reading
-// 0x45614000), so only follow it when the host pages behind it are committed
-// and readable. Windows only; elsewhere pointers aren't followed.
-bool GuestReadable(u8* base, u32 addr, u32 len) {
-#ifdef _WIN32
-  for (u32 page = addr & ~0xFFFu; page < addr + len; page += 0x1000) {
-    MEMORY_BASIC_INFORMATION mbi{};
-    if (!VirtualQuery(base + page, &mbi, sizeof(mbi))) return false;
-    if (mbi.State != MEM_COMMIT) return false;
-    if (mbi.Protect & (PAGE_NOACCESS | PAGE_GUARD)) return false;
-    if (!(mbi.Protect & (PAGE_READONLY | PAGE_READWRITE | PAGE_WRITECOPY | PAGE_EXECUTE_READ |
-                         PAGE_EXECUTE_READWRITE | PAGE_EXECUTE_WRITECOPY)))
-      return false;
-  }
-  return true;
-#else
-  (void)base; (void)addr; (void)len;
-  return false;
-#endif
-}
-
-// Reward slots (same switch): the per-player profile object (12740 bytes,
-// pointer table 0x829BA184 indexed by player) holds 353 item slots of 28
-// bytes from +8 (sub_8241D510). The UI repeatedly tests slot+0 == 3 &&
-// slot+4 == 0; slot+20 -> obj, obj+12 -> reward record (+0 id, +64 name,
-// +244 reward type). Logged in full on first sight and then per slot when its
-// first two words change.
-constexpr u32 kProfileTable = 0x829BA184;
-constexpr u32 kSlotCount = 353;
-u32 g_slot_prev[kSlotCount][2];
-bool g_slot_have = false;
-u32 g_slot_profile = 0;
-
-void RewardSlotDump(u8* base) {
-  const u32 profile = REX_LOAD_U32(kProfileTable);
-  if (!profile || !GuestReadable(base, profile, 12740)) return;
-  const bool full = !g_slot_have || profile != g_slot_profile;
-  g_slot_have = true;
-  g_slot_profile = profile;
-  u32 changed = 0;
-  for (u32 i = 0; i < kSlotCount; ++i) {
-    const u32 slot = profile + 8 + i * 28;
-    const u32 a = REX_LOAD_U32(slot), b = REX_LOAD_U32(slot + 4);
-    if (!full && g_slot_prev[i][0] == a && g_slot_prev[i][1] == b) continue;
-    g_slot_prev[i][0] = a;
-    g_slot_prev[i][1] = b;
-    ++changed;
-    u32 type = 0xFFFFFFFF, id = 0xFFFFFFFF;
-    std::string name;
-    const u32 obj = REX_LOAD_U32(slot + 20);
-    if (IsHeapPtr(obj) && GuestReadable(base, obj, 16)) {
-      const u32 rec = REX_LOAD_U32(obj + 12);
-      if (rec && GuestReadable(base, rec, 256)) {
-        id = REX_LOAD_U16(rec);
-        type = REX_LOAD_U32(rec + 244);
-        name = GuestString(base, rec + 64, 40);
-      }
-    }
-    REXLOG_INFO("dblog: slot {} state {:08X} {:08X} w2-6 {:08X} {:08X} {:08X} {:08X} {:08X} rec id {} type {} \"{}\"{}",
-                i, a, b, u32{REX_LOAD_U32(slot + 8)}, u32{REX_LOAD_U32(slot + 12)},
-                u32{REX_LOAD_U32(slot + 16)}, obj, u32{REX_LOAD_U32(slot + 24)}, id, type, name,
-                full ? "" : " (changed)");
-  }
-  if (full) REXLOG_INFO("dblog: profile {:08X}: {} slots dumped", profile, changed);
-}
-
-void FieldCacheDump(u8* base) {
-  if (!DbLogEnabled()) return;
-  {
-    static std::chrono::steady_clock::time_point next_slots;
-    const auto t = std::chrono::steady_clock::now();
-    if (t >= next_slots) {
-      next_slots = t + std::chrono::seconds(3);
-      RewardSlotDump(base);
-    }
-  }
-  const auto now = std::chrono::steady_clock::now();
-  if (g_field_have && now < g_field_next) return;
-  g_field_next = now + std::chrono::seconds(2);
-  const bool first = !g_field_have;
-  g_field_have = true;
-  for (u32 i = kFieldFirst; i <= kFieldLast; ++i) {
-    const u32 obj = kFieldCache + i * kFieldSize;
-    u32 words[kFieldWords];
-    for (u32 w = 0; w < kFieldWords; ++w) words[w] = REX_LOAD_U32(obj + w * 4);
-    auto& prev = g_field_prev[i - kFieldFirst];
-    if (!first && std::memcmp(prev, words, sizeof(words)) == 0) continue;
-    std::memcpy(prev, words, sizeof(words));
-    std::string hex;
-    char buf[16];
-    for (u32 w = 0; w < kFieldWords; ++w) {
-      std::snprintf(buf, sizeof(buf), "%s%08X", w ? " " : "", words[w]);
-      hex += buf;
-    }
-    const std::string db = GuestString(base, words[0x1C / 4], 40);
-    const std::string col = GuestString(base, words[0x24 / 4], 40);
-    REXLOG_INFO("dblog: field {} {}.{} [{}]", i, db, col, hex);
-    for (u32 w = 0; w < kFieldWords; ++w) {
-      if (w == 0x1C / 4 || w == 0x20 / 4 || w == 0x24 / 4) continue;  // strings
-      if (!IsHeapPtr(words[w]) || !GuestReadable(base, words[w], 32)) continue;
-      std::string sub;
-      for (u32 k = 0; k < 8; ++k) {
-        std::snprintf(buf, sizeof(buf), "%s%08X", k ? " " : "",
-                      u32{REX_LOAD_U32(words[w] + k * 4)});
-        sub += buf;
-      }
-      REXLOG_INFO("dblog:   field {} +{:02X} -> {:08X} [{}]", i, w * 4, words[w], sub);
-    }
-  }
-}
-}  // namespace
-
-REX_HOOK_RAW(sub_82478C68) {
-  if (DbLogEnabled()) {
-    const u32 caller = static_cast<u32>(ctx.lr);
-    const u32 query = ctx.r3.u32;
-    const std::string sql = GuestString(base, ctx.r4.u32);
-    // Caller of the caller, from the back-chain frame (saved LR at +4 of the
-    // previous frame is only valid for non-leaf callers; logged as a hint).
-    const u32 frame = REX_LOAD_U32(ctx.r1.u32);
-    const u32 caller2 = frame ? u32{REX_LOAD_U32(frame - 8)} : 0;
-    char key_buf[32];
-    std::snprintf(key_buf, sizeof(key_buf), "%08X|", caller);
-    const std::string key = key_buf + sql;
-    u32 count;
-    {
-      std::lock_guard<std::mutex> lock(g_dblog_mutex);
-      count = ++g_dblog_seen[key];
-    }
-    if (count == 1 || count == 10 || count == 100) {
-      REXLOG_INFO("dblog: sql \"{}\" caller {:08X} (up {:08X}) query {:08X} r5 {:08X} r6 {:08X} n={}",
-                  sql, caller, caller2, query, ctx.r5.u32, ctx.r6.u32, count);
-    }
-  }
-  __imp__sub_82478C68(ctx, base);
-}
-
-// Shop column reads (same switch). sub_823E9B98(this, index, out) runs query
-// descriptor `index` (table 0x828BE088, 100 bytes each: +4 db, +8 SQL, +12
-// column list) and hands the result to sub_823E7948(result, columns, out),
-// which returns (columns << 16) | rows and stores at *out an array of UTF-16
-// big-endian strings, one per row and column. Logged for the shop's name,
-// unlockflag and password columns, once per distinct set of values.
-namespace {
-std::string GuestWide(u8* base, u32 addr, size_t max_len = 60) {
-  std::string s;
-  if (!addr || !GuestReadable(base, addr, 2)) return s;
-  for (size_t i = 0; i < max_len; ++i) {
-    const u16 c = REX_LOAD_U16(addr + static_cast<u32>(2 * i));
-    if (c == 0) break;
-    s.push_back((c >= 32 && c < 127) ? static_cast<char>(c) : '?');
-  }
-  return s;
-}
-std::unordered_map<std::string, u32> g_column_seen;
-}  // namespace
-
-// The database's printf-style query entry points (db vtable +44, r4 = SQL
-// format). They run on every query; the SQL parser (sub_82478C68) only runs
-// for a query text the engine hasn't cached yet.
-namespace {
-void LogQueryEntry(const char* which, PPCContext& ctx, u8* base) {
-  if (!DbLogEnabled()) return;
-  const std::string sql = GuestString(base, ctx.r4.u32, 120);
-  const u32 caller = static_cast<u32>(ctx.lr);
-  char buf[24];
-  std::snprintf(buf, sizeof(buf), "%s|%08X|", which, caller);
-  const std::string key = buf + sql;
-  u32 count;
-  {
-    std::lock_guard<std::mutex> lock(g_dblog_mutex);
-    count = ++g_dblog_seen[key];
-  }
-  if (count == 1 || count == 100 || count == 10000)
-    REXLOG_INFO("dblog: query {} \"{}\" caller {:08X} r5 {:08X} r6 {:08X} n={}", which, sql, caller,
-                ctx.r5.u32, ctx.r6.u32, count);
-}
-}  // namespace
-
-REX_HOOK_RAW(sub_8246BE48) {
-  LogQueryEntry("BE48", ctx, base);
-  __imp__sub_8246BE48(ctx, base);
-}
-
-REX_HOOK_RAW(sub_8246BF98) {
-  LogQueryEntry("BF98", ctx, base);
-  __imp__sub_8246BF98(ctx, base);
-}
-
-REX_HOOK_RAW(sub_823E9B98) {
-  if (DbLogEnabled()) {
-    const u32 index = ctx.r4.u32;
-    const u32 caller = static_cast<u32>(ctx.lr);
-    char key[48];
-    std::snprintf(key, sizeof(key), "idx|%u|%08X", index, caller);
-    u32 count;
-    {
-      std::lock_guard<std::mutex> lock(g_dblog_mutex);
-      count = ++g_dblog_seen[key];
-    }
-    if (count == 1 || count == 100 || count == 10000)
-      REXLOG_INFO("dblog: column read index {} caller {:08X} out {:08X} n={}", index, caller,
-                  ctx.r5.u32, count);
-  }
-  __imp__sub_823E9B98(ctx, base);
-}
-
-REX_HOOK_RAW(sub_823E7948) {
-  if (!DbLogEnabled()) {
-    __imp__sub_823E7948(ctx, base);
-    return;
-  }
-  const u32 columns = ctx.r4.u32;
-  const u32 out = ctx.r5.u32;
-  const u32 caller = static_cast<u32>(ctx.lr);
-  __imp__sub_823E7948(ctx, base);
-  if (!out) return;
-  const std::string column = GuestString(base, REX_LOAD_U32(columns), 40);
-  if (column != "name" && column != "unlockflag" && column != "password") return;
-  const u32 ret = ctx.r3.u32;
-  const u32 rows = ret & 0xFFFF;
-  const u32 cols = ret >> 16;
-  const u32 array = REX_LOAD_U32(out);
-  std::string values;
-  for (u32 r = 0; r < rows && r < 80; ++r) {
-    if (r) values += ", ";
-    values += GuestWide(base, REX_LOAD_U32(array + 4 * (r * (cols ? cols : 1))));
-  }
-  const std::string key = column + "|" + values;
-  {
-    std::lock_guard<std::mutex> lock(g_dblog_mutex);
-    if (g_column_seen[key]++) return;
-  }
-  REXLOG_INFO("dblog: column {} rows {} cols {} caller {:08X} array {:08X}: {}", column, rows, cols,
-              caller, array, values);
 }
