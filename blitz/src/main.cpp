@@ -129,9 +129,16 @@ class BlitzApp : public rex::app::TitleApp {
     // previous frame; Blitz 1 also baked helmets this way). "none" leaves ghost
     // trails behind every player. "full" (what Blitz 1 needed) stalls the CPU on
     // the GPU each time and halves Blitz 2 to 30 fps, which is slow motion since
-    // game speed follows the frame rate. "fast" reads one frame late: correct
-    // picture at 59-60 fps on Vulkan.
-    DefaultSetting("gpu.xenos.readback_resolve", "fast");
+    // game speed follows the frame rate. "fast" reads every resolve back one
+    // frame late; "some" reads one back only when it isn't already cached. Both
+    // give the correct picture (no ghosting, user eye test of a match
+    // 2026-11-28), but "some" is faster: attract demo at 2x scale + FXAA, ABBA,
+    // median 59/60 fps and 5th percentile 55/52 against 55/46 and 31/29 for
+    // "fast". There is no menu row for it, so a "fast" saved in the config file
+    // (the old default, written by hand or by older builds) moves to "some";
+    // the command line can still pick any mode.
+    ResetSavedChoice("gpu.xenos.readback_resolve", "fast");
+    DefaultSetting("gpu.xenos.readback_resolve", "some");
     // With async compilation, draws whose pipeline isn't ready are skipped. The
     // helmet logo is baked once when a campaign loads, so a skipped bake leaves
     // the custom team's logo missing for the whole session.
