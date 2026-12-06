@@ -19,7 +19,8 @@ rexglue_project(blitz2 OUTPUT_DIR generated/default)
 
 # Host sources. src/main.cpp stays on the executable.
 set(BLITZ_HOST_SOURCES src/blitz_hooks.cpp src/blitz_look.cpp src/blitz_menu.cpp src/blitz_setup.cpp
-    src/blitz_spec_check.cpp src/blitz_updater.cpp)
+    src/blitz_spec_check.cpp src/blitz_updater.cpp src/blitz_tools.cpp
+    src/blitz_sysinfo.cpp src/blitz_cpu_speed.cpp)
 
 # OBJECT and never STATIC, an archive drops the REX_EXPORT symbols.
 add_library(blitz_common OBJECT ${BLITZ_HOST_SOURCES})
@@ -28,6 +29,7 @@ target_compile_definitions(blitz_common PRIVATE BLITZ_VERSION="${PROJECT_VERSION
                            BLITZ_REPO="nacholuver1/Blitz-TheLeague-II-Recomp")
 if (WIN32)
   target_link_libraries(blitz_common PRIVATE winhttp)  # the updater's downloads
+  target_link_libraries(blitz_common PRIVATE ole32)  # sysinfo: audio output format
 endif ()
 # Menu input reads pads through SDL3 (plus XInput on Windows); the Linux file picker uses it too.
 target_link_libraries(blitz_common PRIVATE SDL3::SDL3)

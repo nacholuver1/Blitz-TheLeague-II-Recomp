@@ -170,6 +170,17 @@ inline bool MenuChordDown() {
   return down;
 }
 
+// True while F12 (screenshot) is held and the game's window has the keyboard.
+inline bool ScreenshotKeyDown() {
+#ifdef _WIN32
+  return OurWindowInFront() && KeyDown(VK_F12);
+#else
+  if (!SDL_GetKeyboardFocus()) return false;
+  const bool* k = SDL_GetKeyboardState(nullptr);
+  return k && k[SDL_SCANCODE_F12];
+#endif
+}
+
 inline bool AnyInput(const InputState& s) {
   return s.up || s.down || s.left || s.right || s.accept || s.back;
 }

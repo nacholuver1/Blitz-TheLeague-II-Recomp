@@ -33,7 +33,8 @@
   "folders": {
     "saves": [{ "path": "{install}/user" }],
     "logs": [{ "path": "{install}/logs" }],
-    "cache": [{ "path": "{install}/cache" }]
+    "cache": [{ "path": "{install}/cache" }],
+    "screenshots": [{ "path": "{install}/screenshots" }]
   },
   "settings": [
     {
@@ -151,8 +152,17 @@
       "defaults": { "blitz/unlock_all": "false" }
     },
     {
+      "id": "screenshot_key", "label": "Screenshot key (F12)", "group": "Video",
+      "help": "F12 saves the game's picture as a PNG in the Screenshots folder: at the render resolution, without menus, the FPS counter or upscaling.",
+      "choices": [
+        { "label": "On", "set": { "blitz/screenshot_key": "true" } },
+        { "label": "Off", "set": { "blitz/screenshot_key": "false" } }
+      ],
+      "defaults": { "blitz/screenshot_key": "true" }
+    },
+    {
       "id": "spec_warning", "label": "Hardware warning", "group": "Video",
-      "help": "Warns at startup when this PC is likely too slow even at 30 fps (no real graphics chip, very little video memory or RAM, or few CPU threads). PCs that only miss 60 fps are asked once at first start whether to play at 30 fps.",
+      "help": "Warns at startup when this PC is likely too slow even at 30 fps (no real graphics chip, very little video memory or RAM, few CPU threads or very slow CPU cores). PCs that only miss 60 fps are asked once at first start whether to play at 30 fps.",
       "choices": [
         { "label": "Show", "set": { "blitz/spec_warning": "true" } },
         { "label": "Don't show", "set": { "blitz/spec_warning": "false" } }
@@ -189,7 +199,8 @@
   ],
   "actions": [
     { "id": "saves", "label": "Saves", "help": "Your profile and campaign saves.", "open": "saves" },
-    { "id": "logs", "label": "Logs", "help": "The game's log files, for bug reports.", "open": "logs" },
-    { "id": "cache", "label": "Shader cache", "help": "Shaders the game has built, so later starts don't stutter. Clearing only helps if graphics look wrong after an update.", "clear": "cache" }
+    { "id": "logs", "label": "Logs", "help": "The game's log files. Make a bug report in the in-game menu (F1): it lands in bug_reports here, ready to attach to a GitHub issue.", "open": "logs" },
+    { "id": "cache", "label": "Shader cache", "help": "Shaders the game has built, so later starts don't stutter. Clearing only helps if graphics look wrong after an update.", "clear": "cache" },
+    { "id": "screenshots", "label": "Screenshots", "help": "Pictures you took with F12 in the game.", "open": "screenshots" }
   ]
 }

@@ -418,7 +418,9 @@ bool PlayerFile(const fs::path& rel) {
   if (rel.extension() == ".toml") return true;
   for (const auto& part : rel) {
     const std::string s = part.string();
-    if (s == "game" || s == "user" || s == "cache" || s == "logs" || s == "crashes" || s == "update") return true;
+    if (s == "game" || s == "user" || s == "cache" || s == "logs" || s == "crashes" || s == "update" ||
+        s == "save_backups" || s == "screenshots")
+      return true;
   }
   return false;
 }
@@ -643,5 +645,7 @@ bool Relaunch() {
   }
   return true;
 }
+
+bool RunCommand(const std::vector<std::string>& argv) { return RunProgram(argv); }
 
 }  // namespace blitz::updater

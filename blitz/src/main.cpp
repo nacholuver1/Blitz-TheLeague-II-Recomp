@@ -13,6 +13,8 @@
 #include "blitz_settings.h"
 #include "blitz_setup.h"
 #include "blitz_spec_check.h"
+#include "blitz_sysinfo.h"
+#include "blitz_tools.h"
 #include "blitz_updater.h"
 #include "generated/default/blitz2_init.h"
 
@@ -245,14 +247,15 @@ class BlitzApp : public rex::app::TitleApp {
     if (game_folder) {
       problem = blitz::CheckGameFolder(game);
       if (problem.empty()) return UseGameRoot(game, current);
-      REXLOG_WARN("blitz: --blitz.game folder '{}': {}", game.generic_string(), problem);
+      REXLOG_WARN("blitz: --blitz.game folder '{}': {}",
+                  blitz::MaskUserNames(game.generic_string()), problem);
     } else if (!game.empty()) {
       iso = game;
     }
     if (!game_folder && !current.empty()) {
       problem = blitz::CheckGameFolder(current);
       if (problem.empty()) return true;
-      REXLOG_WARN("blitz: game folder '{}': {}", current, problem);
+      REXLOG_WARN("blitz: game folder '{}': {}", blitz::MaskUserNames(current), problem);
       // A folder that simply isn't there needs no explanation on the setup screen.
       if (!fs::is_regular_file(fs::path(current) / "default.xex", ec)) problem.clear();
     }
@@ -274,7 +277,7 @@ class BlitzApp : public rex::app::TitleApp {
   bool UseGameRoot(const std::filesystem::path& root, const std::string& current) {
     auto& registry = rex::GetSettingsRegistry();
     if (root.generic_string() == current) return true;
-    REXLOG_INFO("blitz: game folder set to '{}'", root.generic_string());
+    REXLOG_INFO("blitz: game folder set to '{}'", blitz::MaskUserNames(root.generic_string()));
     if (auto r = registry.SetText(rex::SettingLayer::kRuntime, "title.game_root",
                                   root.generic_string());
         !r) {
@@ -328,7 +331,10 @@ class BlitzApp : public rex::app::TitleApp {
     return true;
   }
 
-  void StartInGameMenu() { blitz::StartMenuChordWatcher(GetUI()); }
+  void StartInGameMenu() {
+    blitz::StartMenuChordWatcher(GetUI());
+    blitz::StartScreenshotKey(GetGraphics(), GetUI());
+  }
 
  private:
   // Finds the game files. A configured title.game_root is kept only if it holds
@@ -363,7 +369,7 @@ class BlitzApp : public rex::app::TitleApp {
     if (found.empty()) {
       REXLOG_WARN("blitz: no game folder found (configured: '{}'); put the game in a 'game' "
                   "folder next to BlitzPC or set title.game_root in blitz2.toml",
-                  configured);
+                  blitz::MaskUserNames(configured));
       return;
     }
     if (configured.empty()) {
@@ -371,8 +377,8 @@ class BlitzApp : public rex::app::TitleApp {
       return;
     }
     // A stale path from blitz2.toml: override it above the config-file layer.
-    REXLOG_WARN("blitz: game folder '{}' not found, using '{}'", configured,
-                found.generic_string());
+    REXLOG_WARN("blitz: game folder '{}' not found, using '{}'", blitz::MaskUserNames(configured),
+                blitz::MaskUserNames(found.generic_string()));
     if (auto r = registry.SetText(rex::SettingLayer::kRuntime, "title.game_root",
                                   found.generic_string());
         !r) {
@@ -384,6 +390,7 @@ class BlitzApp : public rex::app::TitleApp {
 
   void OnShutdown() override {
     blitz::StopMenuChordWatcher();
+    blitz::StopScreenshotKey();
     blitz::RemoveCrashDump();
     blitz::RemoveFpGuard(fp_guard_);
     fp_guard_ = nullptr;
@@ -400,9 +407,21 @@ int BlitzMain(BlitzApp& app, const rex::CLIArgList& args) {
   // path is kept for an update's relaunch (on Linux the running file is renamed)
   blitz::updater::Init(rex::platform::GetExecutablePath(), args.GetAll());
   if (app.Init(args)) {
-    if (app.RunSpecCheck() && app.RunSetup() && app.RunLauncher() && app.LaunchTitle()) {
+    blitz::LogSystemInfo();
+    if (blitz::Settings().bug_report.Get()) {
+      std::string error;
+      // the log says where it went (or why it failed)
+      const std::filesystem::path report = blitz::MakeBugReport(error);
+      if (report.empty()) REXLOG_WARN("blitz: bug report failed: {}", error);
+      const int rc = app.Shutdown();
+      return report.empty() ? 1 : rc;
+    }
+    if (app.RunSpecCheck() && app.RunSetup() && app.RunLauncher() &&
+        (blitz::LogLaunchInfo(), blitz::BackupSaves(), app.LaunchTitle())) {
       app.StartInGameMenu();
       app.Run();
+      // before Shutdown unloads the title and stops the graphics a capture would use
+      blitz::StopScreenshotKey();
     }
   }
   // the launcher's window was closed while an update replaced files: let it finish (a download is

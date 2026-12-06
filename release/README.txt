@@ -38,6 +38,20 @@ Controls
   Xbox 360 / XInput controllers work out of the box. A wireless controller
   that went to sleep is picked up again as soon as you press a button.
 
+Playing with a friend online
+  The game's own Xbox Live mode is gone, but local 2-player versus can be
+  shared over the internet by streaming it. The host runs the game; the
+  friend sees a video stream and their controller acts as player 2.
+    - Parsec (free, Windows host): host shares the desktop, the friend
+      connects and gets gamepad permission.
+    - Steam Remote Play Together: add blitz2.exe to Steam (Games > Add a
+      Non-Steam Game), start it from Steam, then invite the friend from the
+      friends list. Valve does not officially support this for non-Steam
+      games, so if the invite option is missing, use Parsec.
+    - Linux host: Sunshine on the host, Moonlight on the friend's PC.
+  The host should press a button on their own controller first, so they are
+  player 1. Expect a little input lag on the friend's side.
+
 Settings
   Saved to blitz2.toml next to the program. Render resolution, anti-aliasing
   and the audio buffer apply at startup; changing them in the launcher
@@ -58,6 +72,19 @@ Settings
   of spinning a whole CPU core each, as they did on the Xbox: about half the
   CPU use, which helps laptops and handhelds keep their speed. "Console"
   brings the old behaviour back.
+  "Make a bug report" (launcher and in-game menu, F1) packs the newest logs and
+  your settings into one file in logs\bug_reports, with your Windows user name
+  hidden. Attach it to a GitHub issue.
+  F12 saves a screenshot to screenshots\ as a PNG: the game's own picture at
+  its render resolution, without the menus, the FPS counter or upscaling.
+  To free F12: --blitz.screenshot_key=false, or RecompLauncher's row.
+
+Save backups
+  Each start copies your saves (user\) to save_backups\saves_<date>_<time>,
+  unless they haven't changed since the last copy; the newest 10 are kept
+  (--blitz.save_backups=N, 0 turns it off). To go back to one: close the game,
+  then replace the contents of user\ with the backup folder's contents.
+  Inside RecompLauncher the launcher keeps its own save backups instead.
 
 Updates
   The launcher asks GitHub for a newer release when it opens. When there is
@@ -85,6 +112,9 @@ Command-line options (every setting in blitz2.toml works as --section.name=value
                               keeps its layout and is stretched to fit)
   --blitz.smart_wait=false    the Xbox's busy waits (more CPU; for testing)
   --blitz.wait_spin_us=100 --blitz.wait_sleep_us=100   smart wait timing
+  --blitz.save_backups=10     save backups kept (0: off)
+  --blitz.bug_report          write a bug report to logs\bug_reports and quit
+  --blitz.screenshot_key=false  F12 takes no screenshots
   Note: options given on the command line are saved to blitz2.toml if you
   change a setting in the menu during that run.
 
@@ -93,11 +123,13 @@ Everything stays in this folder
   user\       profiles, campaign saves, achievements
   blitz2.toml settings
   cache\      compiled shaders (safe to delete; rebuilt on first use)
-  logs\       a log of each run
+  logs\       a log of each run (bug reports in logs\bug_reports)
+  save_backups\ copies of user\ from the last starts
+  screenshots\  pictures taken with F12
   crashes\    crash dumps, if it ever crashes
   Delete the folder and it's all gone. The launcher updates in place; to
   update by hand, copy the new blitz2.exe
-  and DLLs over the old ones; keep game\, user\ and blitz2.toml.
+  and DLLs over the old ones; keep game\, user\, save_backups\ and blitz2.toml.
 
 Known issues
   - The first time a new effect appears there can be a short stutter while its

@@ -22,6 +22,7 @@
 
 #include "blitz_look.h"
 #include "blitz_settings.h"
+#include "blitz_tools.h"
 #include "blitz_ui.h"
 #include "blitz_updater.h"
 
@@ -86,6 +87,7 @@ enum Row {
   kLauncherAtStart,
   kSkipIntro,
   kUnlockAll,
+  kBugReport,
   kCloseMenu,
   kQuit,
 };
@@ -93,11 +95,11 @@ enum Row {
 const std::vector<Row> kLauncherRows = {
     kStartGame, kUpdates, kDisplayMode, kRenderRes,  kFrameRate, kAntiAlias,  kUpscaling, kFiltering,
     kAspect,    kScreenShape, kVolume,  kMuteUnfocused, kAudioBuffer, kFpsCounter,
-    kSmartWait, kLauncherAtStart, kSkipIntro, kUnlockAll, kQuit};
+    kSmartWait, kLauncherAtStart, kSkipIntro, kUnlockAll, kBugReport, kQuit};
 const std::vector<Row> kInGameRows = {
     kDisplayMode, kRenderRes,  kFrameRate,  kAntiAlias,   kUpscaling, kFiltering,
     kAspect,      kScreenShape, kVolume,     kMuteUnfocused, kAudioBuffer,  kFpsCounter,
-    kSmartWait, kLauncherAtStart, kSkipIntro, kUnlockAll, kCloseMenu, kQuit};
+    kSmartWait, kLauncherAtStart, kSkipIntro, kUnlockAll, kBugReport, kCloseMenu, kQuit};
 
 constexpr const char* kRestartSettings[] = {"gpu.resolution_scale_x", "gpu.xenos.swap_post_effect",
                                             "blitz.aspect_ratio",
@@ -187,6 +189,7 @@ const char* Label(Row row) {
     case kLauncherAtStart: return "Launcher at startup";
     case kSkipIntro: return "Intro video";
     case kUnlockAll: return "Unlock all extras";
+    case kBugReport: return "Make a bug report";
     case kCloseMenu: return "Close menu";
     case kQuit: return "Quit";
   }
@@ -227,6 +230,7 @@ const char* Note(Row row) {
     case kLauncherAtStart: return "Off starts the game directly. F1 / Esc / Guide still open this menu.";
     case kSkipIntro: return "Skip goes straight to loading instead of the opening logo video.";
     case kUnlockAll: return "Bonus modes, TD codes, concept art and movies. Your save keeps what you earned.";
+    case kBugReport: return "Packs the newest logs and your settings (user names hidden) into one file for a GitHub issue.";
     case kCloseMenu: return "Back to the game.";
     case kQuit: return nullptr;
   }
@@ -271,7 +275,9 @@ std::string Value(Row row) {
   }
 }
 
-bool IsOptionRow(Row row) { return row != kStartGame && row != kCloseMenu && row != kQuit; }
+bool IsOptionRow(Row row) {
+  return row != kStartGame && row != kBugReport && row != kCloseMenu && row != kQuit;
+}
 
 // Setting that decides the "applies after restart" marker for a row.
 const char* RestartSetting(Row row) {
@@ -442,6 +448,14 @@ class BlitzMenu final : public rex::ui::IDialog {
             launcher_->store(LauncherChoice::kStart);
             keep_open = false;
             break;
+          case kBugReport: {
+            std::string error;
+            const std::filesystem::path report = MakeBugReport(error);
+            status_ = report.empty() ? "Bug report failed: " + error
+                                     : "Saved logs/bug_reports/" + report.filename().string() +
+                                           ": attach it to your GitHub issue.";
+            break;
+          }
           case kCloseMenu: keep_open = false; break;
           case kQuit:
             if (updater::GetState() == updater::State::kInstalling) break;  // let it finish

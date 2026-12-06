@@ -2,7 +2,7 @@
 //
 // Start-up hardware check. Blitz II emulates the Xbox 360's GPU (EDRAM, resolves)
 // on the PC's graphics card, so integrated graphics, small graphics cards, little
-// RAM or few CPU threads run it below full speed. Players who start it on such a
+// RAM, few CPU threads or slow CPU cores run it below full speed. Players who start it on such a
 // PC see one warning screen (with "Don't show again") before the launcher or the
 // game, on every start path, RecompLauncher included.
 
@@ -25,10 +25,14 @@ struct SpecReport {
   bool below_30 = false;             // likely can't even draw 30 fps
 };
 
-// Reads the GPU (through the Vulkan loader), RAM and CPU threads, logs one line
+// One line per graphics device (name, kind, memory), for the system info block.
+std::vector<std::string> DescribeGpus();
+
+// Reads the GPU (through the Vulkan loader), RAM, CPU threads and one core's speed, logs one line
 // with what it found, and lists each reason the PC is below the 60 fps bar.
 // below_30 marks a PC that likely can't draw 30 fps either (no real graphics
-// device, a card with under 2 GB, under 6 GB of RAM or under 4 CPU threads).
+// device, a card with under 2 GB, under 6 GB of RAM, under 4 CPU threads or very
+// slow cores).
 SpecReport CheckSpecs();
 
 enum class SpecChoice : int { kPending = 0, kPlay = 1, kQuit = 2 };

@@ -20,13 +20,26 @@ class BlitzSettings : public rex::SettingOwner {
   REX_SETTING(bool, check_updates, true,
               "The launcher asks GitHub for a newer release and offers to install it");
   REX_SETTING(bool, skip_intro, false, "Skip the opening logo video");
+  REX_SETTING(i32, save_backups, 10,
+              "At each start, copy the saves (user folder) to save_backups and keep this many "
+              "copies; 0 turns it off. Skipped when the saves haven't changed, and inside "
+              "RecompLauncher, which keeps its own backups",
+              rex::Range{0, 100});
+  REX_SETTING(bool, screenshot_key, true,
+              "F12 saves the game's picture (its render resolution, without menus, the FPS "
+              "counter or upscaling) as a PNG in the screenshots folder");
+  REX_SETTING(bool, bug_report, false,
+              "Write a bug report (newest logs and settings, user names hidden) to "
+              "logs/bug_reports and quit without starting the game",
+              rex::kNoSave);
   REX_SETTING(bool, unlock_all, false,
               "Show every extra as unlocked: bonus modes, touchdown codes, concept art and "
               "movies. Your save keeps what you really earned, so turning it off puts things "
               "back (trophies, accolades and challenges are not touched)");
   REX_SETTING(bool, spec_warning, true,
               "At startup, warn when the PC is likely too slow even at 30 fps (no real graphics "
-              "chip, a card with under 2 GB, under 6 GB of RAM or under 4 CPU threads). Below "
+              "chip, a card with under 2 GB, under 6 GB of RAM, under 4 CPU threads or very slow "
+              "CPU cores). Below "
               "the 60 fps bar the first start asks once whether to play at 30 fps");
   REX_SETTING(bool, spec_warning_test, false,
               "Show the first-start 30 fps question even on a PC that meets the bar or "

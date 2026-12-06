@@ -19,6 +19,7 @@
 #include <rex/settings_registry.h>
 #include <rex/ui/ui_system.h>
 
+#include "blitz_cpu_speed.h"
 #include "blitz_ui.h"
 
 #ifdef _WIN32
@@ -44,10 +45,16 @@ using namespace blitz::ui;
 constexpr double kMinVramGiB = 3.5;  // "4 GB" cards report a little under 4
 constexpr double kMinRamGiB = 7.0;   // "8 GB" PCs report 7.4-7.9
 constexpr unsigned kMinThreads = 6;
+// Speed of one core (blitz_cpu_speed.h; Ryzen 7 5700X = 100). A Xeon E5-2680 v4
+// (28 threads, 3.3 GHz Broadwell) ran in slow motion (player report 183364); from
+// published single-core figures it lands near 50-60. That is an estimate: set the
+// bar again from players' logged scores.
+constexpr double kMinCpuSpeed = 65;
 // Below these even 30 fps is unlikely: the "may be too slow" warning.
 constexpr double kMin30VramGiB = 1.5;  // "2 GB" cards
 constexpr double kMin30RamGiB = 5.5;   // "6 GB"
 constexpr unsigned kMin30Threads = 4;
+constexpr double kMin30CpuSpeed = 30;
 
 // ------------------------------------------------------------------ GPU via Vulkan
 // The game renders with Vulkan. The few loader calls needed here are declared by
@@ -178,17 +185,17 @@ const char* RowLabel(int row, bool ask_frame_rate) {
 // Below the 60 fps bar (first start): recommend 30 fps.
 constexpr const char* kIntro30 =
     "Blitz II recreates the Xbox 360's graphics chip on your PC's graphics card, which takes a "
-    "lot of graphics power. This PC may not hold 60 fps, and below 60 the game plays in slow "
+    "lot of graphics and processor power. This PC may not hold 60 fps, and below 60 the game plays in slow "
     "motion:";
 constexpr const char* kAdvice30 =
     "30 fps mode keeps full game speed by drawing every other frame, so the PC only needs to "
     "draw 30. 60 fps needs a dedicated graphics card (GTX 1060 / RX 580 or newer), 8 GB of "
-    "RAM and a 6-thread CPU. You can change it later under Frame rate in the launcher or the "
-    "F1 menu.";
+    "RAM and a CPU with at least 6 threads and fast cores. You can change it later under Frame "
+    "rate in the launcher or the F1 menu.";
 // Below the 30 fps bar.
 constexpr const char* kIntroSlow =
     "Blitz II recreates the Xbox 360's graphics chip on your PC's graphics card, which takes a "
-    "lot of graphics power. This PC is likely below what the game needs even at 30 fps, so it "
+    "lot of graphics and processor power. This PC is likely below what the game needs even at 30 fps, so it "
     "may run in slow motion or stutter, especially in matches:";
 constexpr const char* kAdviceSlow =
     "If you play anyway: use Frame rate 30 fps, keep Render resolution at 1x and close overlay "
@@ -320,6 +327,15 @@ class SpecDialog final : public rex::ui::IDialog {
 
 }  // namespace
 
+std::vector<std::string> DescribeGpus() {
+  std::vector<std::string> out;
+  for (const GpuInfo& g : ListGpus()) {
+    const char* type = g.type == kTypeDiscrete ? "dedicated" : g.type == kTypeIntegrated ? "integrated" : "other";
+    out.push_back(g.name + " (" + type + Fmt(", %.1f GB)", g.vram_gib));
+  }
+  return out;
+}
+
 SpecReport CheckSpecs() {
   SpecReport r;
   const std::vector<GpuInfo> gpus = ListGpus();
@@ -366,11 +382,18 @@ SpecReport CheckSpecs() {
     r.reasons.push_back(Fmt("%.0f CPU threads (6 for 60 fps)", threads));
     if (threads < kMin30Threads) r.below_30 = true;
   }
+  const double cpu = CpuSpeedScore();
+  if (cpu > 0 && cpu < kMinCpuSpeed) {
+    r.reasons.push_back("Processor cores too slow for 60 fps (speed " + Fmt("%.0f", cpu) +
+                        Fmt(", 60 fps needs %.0f)", kMinCpuSpeed));
+    if (cpu < kMin30CpuSpeed) r.below_30 = true;
+  }
 
-  REXLOG_INFO("blitz: hardware check: GPU '{}' ({}, {:.1f} GB), RAM {:.1f} GB, {} CPU threads: {}",
+  REXLOG_INFO("blitz: hardware check: GPU '{}' ({}, {:.1f} GB), RAM {:.1f} GB, {} CPU threads, "
+              "CPU core speed {:.0f} (60 fps bar {:.0f}): {}",
               gpu ? gpu->name : "none found",
               !gpu ? "-" : gpu->type == kTypeDiscrete ? "dedicated" : gpu->type == kTypeIntegrated ? "integrated" : "other",
-              gpu ? gpu->vram_gib : 0.0, ram, threads,
+              gpu ? gpu->vram_gib : 0.0, ram, threads, cpu, kMinCpuSpeed,
               r.below_30         ? "BELOW the 30 fps bar"
               : r.reasons.empty() ? "meets the 60 fps bar"
                                   : "below the 60 fps bar (30 fps recommended)");

@@ -14,6 +14,7 @@
 #include <filesystem>
 #include <span>
 #include <string>
+#include <vector>
 
 namespace blitz::updater {
 
@@ -36,5 +37,7 @@ std::string Latest();   // the newer release's version once found
 std::string Message();  // a failure's reason, else the release's name
 int Progress();         // download percent
 bool Relaunch();        // once kReady: start the new version with the same command line
+// Runs a program with these arguments (no shell) and waits; true when it returned 0.
+bool RunCommand(const std::vector<std::string>& argv);
 
 }  // namespace blitz::updater
