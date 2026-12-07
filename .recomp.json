@@ -1,0 +1,29 @@
+{
+  "$schema": "https://recomp.fyi/schema/v1.json",
+  "game": "Blitz: The League II",
+  "wikidata": "Q4926941",
+  "system": "Xbox 360",
+  "type": "recomp",
+  "status": "released",
+  "targets": [
+    "Windows",
+    "Linux",
+    "Steam Deck"
+  ],
+  "toolchain": "ReXGlue",
+  "original": {
+    "region": "USA, Europe",
+    "sha1": "e6c52255bfb4150e27c54f262c72c487d21aadcb"
+  },
+  "launchers": [
+    {
+      "path": "recomplauncher.json"
+    }
+  ],
+  "maintainers": [
+    {
+      "name": "nacholuver1",
+      "link": "https://github.com/nacholuver1"
+    }
+  ]
+}
