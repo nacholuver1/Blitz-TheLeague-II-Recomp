@@ -33,6 +33,9 @@
 #include <immintrin.h>
 
 #include "blitz_settings.h"
+#ifdef _WIN32
+#include "blitz_lan_play.h"
+#endif
 
 #include <rex/logging/log_category.h>
 #include <rex/kernel/heap.h>
@@ -621,6 +624,16 @@ REX_HOOK_RAW(sub_82333680) {
   if (blitz::Settings().frame_diag.Get()) g_frame_diag.steps++;
   __imp__sub_82333680(ctx, base);
 }
+
+#ifdef _WIN32
+// Event 91 is the game's own end of a match: LAN records only count finished games.
+REX_HOOK_RAW(sub_823659F8) {
+  if (blitz::Settings().lan_play.Get() && (ctx.lr == 0x8224F02C || ctx.lr == 0x8236D294) && ctx.r4.u32 &&
+      REX_LOAD_U32(ctx.r4.u32) == 91 && REX_LOAD_U32(ctx.r4.u32 + 4) >= 4)
+    blitz::lan::FinalWhistle();
+  __imp__sub_823659F8(ctx, base);
+}
+#endif
 
 REX_HOOK_RAW(sub_824B33A0) {
   if (blitz::Settings().frame_diag.Get()) g_frame_diag.presents++;

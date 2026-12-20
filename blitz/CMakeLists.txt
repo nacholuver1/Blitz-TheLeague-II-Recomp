@@ -5,7 +5,7 @@
 cmake_minimum_required(VERSION 3.25)
 # The release version: shown in the launcher and compared with GitHub's latest
 # release by the updater (src/blitz_updater.cpp); tools/make_release*.ps1/sh pack it.
-project(blitz2 VERSION 1.2.10 LANGUAGES CXX)
+project(blitz2 VERSION 1.3.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -30,6 +30,9 @@ target_compile_definitions(blitz_common PRIVATE BLITZ_VERSION="${PROJECT_VERSION
 if (WIN32)
   target_link_libraries(blitz_common PRIVATE winhttp)  # the updater's downloads
   target_link_libraries(blitz_common PRIVATE ole32)  # sysinfo: audio output format
+  # LAN play (Winsock; not ported to Linux)
+  target_sources(blitz_common PRIVATE src/blitz_lan.cpp src/blitz_lan_records.cpp)
+  target_link_libraries(blitz_common PRIVATE ws2_32 iphlpapi)
 endif ()
 # Menu input reads pads through SDL3 (plus XInput on Windows); the Linux file picker uses it too.
 target_link_libraries(blitz_common PRIVATE SDL3::SDL3)

@@ -42,10 +42,24 @@ from `blitz2.toml`).
 
 Everything (game files, saves, settings, shader cache, logs) lives in the program's folder.
 
-### Online with a friend
+### LAN and VPN play (Windows)
 
-The original Xbox Live mode is offline for good. To play a friend over the internet, stream local
-2-player versus: the host runs the game and the friend joins with
+Turn on **LAN play** (launcher or F1, then restart the game) on both PCs. The game's own
+**Xbox LIVE** menus then find games hosted by other copies on the same network, or the same
+virtual LAN such as Radmin VPN or ZeroTier. No Microsoft service is used. One player hosts a
+session, the other searches for the same match type and joins. **F1 > LAN records** (in game)
+shows your record, rematch invites, match history and the host's bonus mode.
+
+It is off by default: while it is on, other PCs on your network can reach this one. Both players
+need the same version. Windows may ask to let the game through the firewall. If the host does not
+show up, set `lan_address` (this PC) and `lan_peers` (the other PC) under `[blitz]` in
+`blitz2.toml`; discovery uses UDP port 14340.
+
+The LAN code comes from [isothetwink's fork](https://github.com/isothetwink/Online-Blitz-TheLeague-II-Recomp).
+
+### Online by streaming
+
+To play over the internet without a VPN, stream local 2-player versus: the host runs the game and the friend joins with
 [Parsec](https://parsec.app/) (Windows host), Steam Remote Play Together (add `blitz2.exe` as a
 non-Steam game; not officially supported by Valve for those) or
 [Sunshine](https://github.com/LizardByte/Sunshine) + Moonlight (Linux host). The friend's
@@ -128,6 +142,9 @@ release of the game needs its own addresses in the manifest and hooks, and a new
 
 ## Known issues
 
+- LAN play is new and lightly tested: two copies on one PC found each other, joined and started
+  a match. Two separate PCs, VPNs, full matches, records and rematches have not been tested yet;
+  please report problems. Linux builds don't have it.
 - 3x / 4x render resolution is GPU-bound (about 40 / 28 fps on an RTX 4070 SUPER), and the
   game slows down below 60 fps. 2x (1440p) holds ~60 fps, including full-field kickoffs, so
   the menus stop at 2x; 3x and 4x remain available from the command line.
@@ -141,6 +158,8 @@ release of the game needs its own addresses in the manifest and hooks, and a new
 
 - Written with [Claude Code](https://claude.com/claude-code) (Anthropic); project direction
   and play-testing by nacholuver1.
+- LAN play (discovery, sessions, records, rematch and ping) by
+  [isothetwink](https://github.com/isothetwink/Online-Blitz-TheLeague-II-Recomp) (MIT).
 - [ReXGlue SDK](https://github.com/rexglue/rexglue-sdk) by Tom Clay, built on [Xenia](https://xenia.jp).
 - Menu layout adapted from [darkuni's outrun-arcade-recomp](https://github.com/darkuni/outrun-arcade-recomp) (MIT).
 - Xenia testers' compatibility reports for this game pointed at the Direct3D 12 slowdown and

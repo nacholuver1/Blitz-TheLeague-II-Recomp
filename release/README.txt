@@ -38,7 +38,16 @@ Controls
   Xbox 360 / XInput controllers work out of the box. A wireless controller
   that went to sleep is picked up again as soon as you press a button.
 
-Playing with a friend online
+Playing over a LAN or VPN (Windows)
+  Turn on LAN play (launcher or F1) on both PCs and restart the game. Then use
+  the game's own Xbox LIVE menus: one player hosts, the other searches and
+  joins. Works on one home network or a virtual one (Radmin VPN, ZeroTier).
+  Same version on both PCs. F1 > LAN records has rematches and your record.
+  It is off by default, because it lets PCs on your network reach yours.
+  LAN code by isothetwink (MIT), see THIRD_PARTY_NOTICES.
+  New and lightly tested (two copies on one PC): please report problems.
+
+Playing with a friend online by streaming
   The game's own Xbox Live mode is gone, but local 2-player versus can be
   shared over the internet by streaming it. The host runs the game; the
   friend sees a video stream and their controller acts as player 2.

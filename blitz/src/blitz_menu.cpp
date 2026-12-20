@@ -7,7 +7,9 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <array>
 #include <cstdio>
+#include <ctime>
 #include <string>
 #include <thread>
 #include <vector>
@@ -25,6 +27,17 @@
 #include "blitz_tools.h"
 #include "blitz_ui.h"
 #include "blitz_updater.h"
+#ifdef _WIN32
+#include "blitz_lan_play.h"
+#include "blitz_lan_records.h"
+
+uint64_t LanXuid();  // blitz_lan.cpp: this PC's LAN player
+namespace blitz::lan {
+void ApplyName();          // blitz_lan.cpp: show a changed name in game
+uint32_t ActiveBonus();    // blitz_lan.cpp: the bonus mode the LAN session plays now (0 none)
+const char* BonusModeName(uint32_t mode);
+}
+#endif
 
 
 namespace blitz {
@@ -87,6 +100,8 @@ enum Row {
   kLauncherAtStart,
   kSkipIntro,
   kUnlockAll,
+  kLanPlay, kLanRecords, kLanName, kLanBonus, kLanOverall, kLanRank, kLanOpponent, kLanRecord,
+  kLanPoints, kLanLast, kLanRematch, kLanHistory, kLanResult, kLanMode, kLanBack,
   kBugReport,
   kCloseMenu,
   kQuit,
@@ -95,15 +110,16 @@ enum Row {
 const std::vector<Row> kLauncherRows = {
     kStartGame, kUpdates, kDisplayMode, kRenderRes,  kFrameRate, kAntiAlias,  kUpscaling, kFiltering,
     kAspect,    kScreenShape, kVolume,  kMuteUnfocused, kAudioBuffer, kFpsCounter,
-    kSmartWait, kLauncherAtStart, kSkipIntro, kUnlockAll, kBugReport, kQuit};
+    kSmartWait, kLauncherAtStart, kSkipIntro, kUnlockAll, kLanPlay, kBugReport, kQuit};
 const std::vector<Row> kInGameRows = {
     kDisplayMode, kRenderRes,  kFrameRate,  kAntiAlias,   kUpscaling, kFiltering,
     kAspect,      kScreenShape, kVolume,     kMuteUnfocused, kAudioBuffer,  kFpsCounter,
-    kSmartWait, kLauncherAtStart, kSkipIntro, kUnlockAll, kBugReport, kCloseMenu, kQuit};
+    kSmartWait, kLauncherAtStart, kSkipIntro, kUnlockAll, kLanPlay,
+    kLanRecords, kBugReport, kCloseMenu, kQuit};
 
 constexpr const char* kRestartSettings[] = {"gpu.resolution_scale_x", "gpu.xenos.swap_post_effect",
                                             "blitz.aspect_ratio",
-                                            "apu.max_queued_frames"};
+                                            "apu.max_queued_frames", "blitz.lan_play"};
 
 constexpr int kMaxScale = 4;
 // The menu offers only the scales that held 60 fps on an RTX 4070 SUPER (2026-11-27):
@@ -189,6 +205,21 @@ const char* Label(Row row) {
     case kLauncherAtStart: return "Launcher at startup";
     case kSkipIntro: return "Intro video";
     case kUnlockAll: return "Unlock all extras";
+    case kLanPlay: return "LAN play";
+    case kLanRecords: return "LAN records";
+    case kLanName: return "Your name";
+    case kLanBonus: return "Host bonus mode";
+    case kLanOverall: return "Your LAN record";
+    case kLanRank: return "Leaderboard rank";
+    case kLanOpponent: return "Opponent";
+    case kLanRecord: return "Head-to-head record";
+    case kLanPoints: return "Points for / against";
+    case kLanLast: return "Last played";
+    case kLanRematch: return "Rematch";
+    case kLanHistory: return "Match history";
+    case kLanResult: return "Result";
+    case kLanMode: return "Match mode";
+    case kLanBack: return "Back";
     case kBugReport: return "Make a bug report";
     case kCloseMenu: return "Close menu";
     case kQuit: return "Quit";
@@ -231,6 +262,21 @@ const char* Note(Row row) {
     case kSkipIntro: return "Skip goes straight to loading instead of the opening logo video.";
     case kUnlockAll: return "Bonus modes, TD codes, concept art and movies. Your save keeps what you earned.";
     case kBugReport: return "Packs the newest logs and your settings (user names hidden) into one file for a GitHub issue.";
+    case kLanPlay: return "The game's Xbox LIVE menus play other PCs on your network or VPN. Lets them connect to this PC.";
+    case kLanRecords: return "Invite your last opponent to a rematch, browse match history or change LAN settings.";
+    case kLanName: return "A / Enter to edit. Type, or Up/Down picks a letter.";
+    case kLanBonus: return "The bonus mode of the next LAN game you host. Players who join play it too.";
+    case kLanRematch: return "Available for three minutes after a session ends.";
+    case kLanOverall:
+    case kLanRank:
+    case kLanRecord:
+    case kLanPoints:
+    case kLanLast: return "Saved in user/lan-records.txt after every ranked LAN match.";
+    case kLanOpponent: return "Left/Right: everyone you have played on the LAN, most recent first.";
+    case kLanHistory:
+    case kLanResult:
+    case kLanMode: return "Left/Right on Match history: up to 100 ranked results on this PC.";
+    case kLanBack:
     case kCloseMenu: return "Back to the game.";
     case kQuit: return nullptr;
   }
@@ -271,12 +317,13 @@ std::string Value(Row row) {
     case kLauncherAtStart: return GetBool("blitz.launcher") ? "On" : "Off";
     case kSkipIntro: return GetBool("blitz.skip_intro") ? "Skip" : "Play";
     case kUnlockAll: return GetBool("blitz.unlock_all") ? "On" : "Off";
+    case kLanPlay: return GetBool("blitz.lan_play") ? "On" : "Off";
     default: return {};
   }
 }
 
 bool IsOptionRow(Row row) {
-  return row != kStartGame && row != kBugReport && row != kCloseMenu && row != kQuit;
+  return row != kLanRecords && row != kLanBack && row != kStartGame && row != kBugReport && row != kCloseMenu && row != kQuit;
 }
 
 // Setting that decides the "applies after restart" marker for a row.
@@ -286,6 +333,7 @@ const char* RestartSetting(Row row) {
     case kAntiAlias: return "gpu.xenos.swap_post_effect";
     case kScreenShape: return "blitz.aspect_ratio";
     case kAudioBuffer: return "apu.max_queued_frames";
+    case kLanPlay: return "blitz.lan_play";
     default: return nullptr;
   }
 }
@@ -298,16 +346,31 @@ int Wrap(int i, int dir, T count) {
 constexpr const char* kHint =
     "Up/Down select, Left/Right change, Enter/A choose.  * = after restart";
 
+// "LAN records" is listed only while LAN play is on (no identity is made with it off).
+std::vector<Row> OptionRows(bool launcher) {
+  std::vector<Row> rows = launcher ? kLauncherRows : kInGameRows;
+  if (!Settings().lan_play.Get()) std::erase(rows, kLanRecords);
+#ifndef _WIN32
+  std::erase(rows, kLanPlay);  // LAN play is not ported to Linux
+  std::erase(rows, kLanRecords);
+#endif
+  return rows;
+}
+
 // ================================================================== menu
 class BlitzMenu final : public rex::ui::IDialog {
  public:
   BlitzMenu(rex::ui::IUISystem& ui, std::atomic<LauncherChoice>* launcher)
-      : ui_(ui), launcher_(launcher), rows_(launcher ? kLauncherRows : kInGameRows) {}
+      : ui_(ui), launcher_(launcher), rows_(OptionRows(launcher != nullptr)) {}
 
   bool NeedsContinuousPaint() const override { return true; }
   bool WantsExclusiveInput() const override { return true; }  // the game doesn't see the pad
   bool OnToggle() override { return false; }
   void OnShow() override {
+    if (lan_page_) ShowOptions(kLanRecords);
+#ifdef _WIN32
+    editing_ = false;
+#endif
     status_.clear();
     quit_armed_ = false;
     wait_release_ = true;  // swallow the press that opened the menu
@@ -319,13 +382,18 @@ class BlitzMenu final : public rex::ui::IDialog {
     if (io.DisplaySize.x <= 0 || io.DisplaySize.y <= 0) return true;
     if (closing_) return true;  // the posted ShowOverlay(false) below removes us
     bool keep_open = true;
-    const int n = static_cast<int>(rows_.size());
 
     // ---- input
     int move = 0, activate = 0;
     back_pressed_ = false;
     const double now = ImGui::GetTime();
     const InputState in = ReadInput();
+    bool editing = false;
+#ifdef _WIN32
+    editing = editing_;
+    if (editing_) EditName(in, now);
+    else
+#endif
     if (wait_release_) {
       if (!in.up && !in.down && !in.left && !in.right && !in.accept && !in.back) {
         wait_release_ = false;
@@ -337,10 +405,13 @@ class BlitzMenu final : public rex::ui::IDialog {
       if (right_.Update(in.right, now)) activate = 2;  // 2 = change only, never "choose"
       if (accept_.Update(in.accept, now, false)) activate = 1;
       back_pressed_ = back_.Update(in.back, now, false);
-      if (back_pressed_ && !launcher_ && !popup_) keep_open = false;
+      if (back_pressed_ && !popup_) {
+        if (lan_page_) ShowOptions(kLanRecords);
+        else if (!launcher_) keep_open = false;
+      }
     }
     if (move && !popup_) {
-      sel_ = Wrap(sel_, move, n);
+      sel_ = Wrap(sel_, move, static_cast<int>(rows_.size()));
       quit_armed_ = false;
     }
 
@@ -361,6 +432,7 @@ class BlitzMenu final : public rex::ui::IDialog {
     const float hint_w = p.TextWidth(kHint, 0.75f) + 60 * scale;
     const float pw = std::max(label_w + value_w, hint_w) + 60 * scale;
     const float title_h = launcher_ ? 150 * scale : 78 * scale;
+    const int n = static_cast<int>(rows_.size());  // Back may have changed the page
     const float ph = title_h + (static_cast<float>(n) + 2.9f) * lh;
     const float px = (io.DisplaySize.x - pw) / 2;
     const float py = std::max(8 * scale, (io.DisplaySize.y - ph) / 2);
@@ -391,7 +463,7 @@ class BlitzMenu final : public rex::ui::IDialog {
     for (int i = 0; i < n; i++) {
       const Row row = rows_[i];
       const float rx = px + 22 * scale, rw = pw - 44 * scale, ry = y - 4 * scale;
-      if (!popup_) {
+      if (!popup_ && !editing) {
         if (ImGui::IsMouseHoveringRect(ImVec2(rx, ry), ImVec2(rx + rw, ry + lh)) &&
             (io.MouseDelta.x != 0 || io.MouseDelta.y != 0)) {
           if (sel_ != i) quit_armed_ = false;
@@ -405,12 +477,18 @@ class BlitzMenu final : public rex::ui::IDialog {
       if (i == sel_) text_col = look::Selected(dl, ImVec2(rx, ry), ImVec2(rx + rw, ry + lh), scale);
       p.Text(px + 34 * scale, y, Label(row), text_col);
       if (IsOptionRow(row)) {
-        std::string v = "< " + Value(row) + " >";
+        std::string value = Value(row);
+#ifdef _WIN32
+        if (row >= kLanName && row <= kLanMode) value = LanValue(row);
+#endif
+        std::string v = "< " + value + " >";
         if (const char* rs = RestartSetting(row); rs && RestartPending(rs)) v += "  *";
         ImU32 vc = i == sel_ ? text_col : look::Game().text;
         if (row == kUpdates && i != sel_ && (ust == updater::State::kAvailable || ust == updater::State::kFailed))
           vc = look::Game().accent;
+        dl->PushClipRect(ImVec2(value_x, ry), ImVec2(rx + rw, ry + lh), true);  // long LAN names
         p.Text(value_x, y, v.c_str(), vc);
+        dl->PopClipRect();
       } else if (row == kQuit && i == sel_ && quit_armed_) {
         p.Text(value_x, y, "press again to quit", text_col);
       }
@@ -430,9 +508,16 @@ class BlitzMenu final : public rex::ui::IDialog {
       }
       activate = 0;
     }
+    if (editing) activate = 0;  // the name editor has the input (mouse clicks too)
     if (activate != 0) {
       const Row row = rows_[sel_];
-      if (row == kUpdates && activate == 1) {
+      if (lan_page_) {
+        ActLan(row, activate);
+      } else if (row == kLanRecords) {
+#ifdef _WIN32
+        if (activate == 1) OpenLanRecords();
+#endif
+      } else if (row == kUpdates && activate == 1) {
         const updater::State st = updater::GetState();
         if (st == updater::State::kAvailable || (st == updater::State::kFailed && !updater::Latest().empty()))
           updater::StartInstall();
@@ -594,6 +679,7 @@ class BlitzMenu final : public rex::ui::IDialog {
       }
       case kSkipIntro: SetBool("blitz.skip_intro", !GetBool("blitz.skip_intro")); break;
       case kUnlockAll: SetBool("blitz.unlock_all", !GetBool("blitz.unlock_all")); break;
+      case kLanPlay: SetBool("blitz.lan_play", !GetBool("blitz.lan_play")); break;
       default: return;
     }
     if (const char* rs = RestartSetting(row); rs && RestartPending(rs)) {
@@ -603,9 +689,211 @@ class BlitzMenu final : public rex::ui::IDialog {
     Save();
   }
 
+  // Back to the main list, with `select` highlighted when it is on it.
+  void ShowOptions(int select) {
+    lan_page_ = false;
+    rows_ = OptionRows(launcher_ != nullptr);
+    sel_ = 0;
+    for (size_t i = 0; select && i < rows_.size(); ++i)
+      if (rows_[i] == select) sel_ = static_cast<int>(i);
+    status_.clear();
+  }
+  void ActLan(Row row, int activate) {
+#ifdef _WIN32
+    if (row == kLanBack && activate == 1) ShowOptions(kLanRecords);
+    else if (row == kLanName && activate == 1) StartNameEdit();
+    else if (row == kLanBonus) {
+      SetInt("blitz.lan_bonus_mode", Wrap(GetInt("blitz.lan_bonus_mode"), activate < 0 ? -1 : 1, 7));
+      Save();
+    } else if (row == kLanRematch && activate == 1) {
+      lan::ToggleRematch();
+    } else if (row == kLanHistory && !history_.empty()) {
+      historyIndex_ = Wrap(historyIndex_, activate < 0 ? -1 : 1, history_.size());
+    } else if (row == kLanOpponent && !opponents_.empty()) {
+      opponent_ = Wrap(opponent_, activate < 0 ? -1 : 1, opponents_.size());
+    }
+#endif
+  }
+#ifdef _WIN32
+  void OpenLanRecords() {
+    lan_page_ = true;
+    opponents_ = lan_records::Opponents(LanXuid());
+    history_ = lan_records::History(LanXuid());
+    opponent_ = historyIndex_ = 0;
+    rows_ = {kLanRematch, kLanName, kLanBonus, kLanOverall, kLanRank, kLanOpponent, kLanRecord,
+             kLanPoints, kLanLast, kLanHistory, kLanResult, kLanMode, kLanBack};
+    sel_ = 0;
+    status_.clear();
+  }
+  std::string LanValue(Row row) const {
+    const auto* o = opponents_.empty() ? nullptr : &opponents_[opponent_];
+    auto record = [](uint32_t w, uint32_t l, uint32_t t) {
+      std::string r = std::to_string(w) + "-" + std::to_string(l);
+      return t ? r + "-" + std::to_string(t) : r;
+    };
+    switch (row) {
+      case kLanBonus: {
+        std::string v = lan::BonusModeName(static_cast<uint32_t>(GetInt("blitz.lan_bonus_mode")));
+        if (v == "none") v = "Off";
+        if (const uint32_t now = lan::ActiveBonus()) v += std::string("  (this match: ") + lan::BonusModeName(now) + ")";
+        return v;
+      }
+      case kLanName: {
+        if (editing_) {
+          std::string v = name_;
+          if (cursor_ < v.size()) v = v.substr(0, cursor_) + "[" + v[cursor_] + "]" + v.substr(cursor_ + 1);
+          else v += "[ ]";
+          return v;
+        }
+        const std::string set = GetText("blitz.lan_name");
+        if (!set.empty()) return set;
+        const std::string profile = lan_records::Name(LanXuid());
+        return profile.empty() ? "Profile name" : profile + " (profile)";
+      }
+      case kLanOverall: {
+        uint32_t w = 0, l = 0, t = 0;
+        for (const auto& x : opponents_) { w += x.wins; l += x.losses; t += x.ties; }
+        return opponents_.empty() ? "No ranked LAN matches yet" : record(w, l, t);
+      }
+      case kLanRank: {
+        const auto local = LanXuid();
+        const auto board = lan_records::Board(lan_records::kViewOverall);
+        for (const auto& e : board)
+          if (e.xuid == local)
+            return "#" + std::to_string(e.rank) + " of " + std::to_string(board.size()) + "  (rating " +
+                   std::to_string(e.rating) + ")";
+        return "Unranked";
+      }
+      case kLanRematch: return lan::RematchLabel();
+      case kLanHistory:
+      case kLanResult:
+      case kLanMode: {
+        if (history_.empty()) return row == kLanHistory ? "No completed matches yet" : "-";
+        const auto& match = history_[historyIndex_];
+        if (row == kLanMode) return match.bonus ? lan::BonusModeName(match.bonus) : "Standard";
+        if (row == kLanResult) {
+          std::string result = match.result > 0 ? "Win" : match.result < 0 ? "Loss" : "Tie";
+          auto name = lan_records::Name(match.opponent);
+          if (name.empty()) name = "Player " + std::to_string(match.opponent & 0xFFFF);
+          return result + "  " + std::to_string(match.scored) + " - " +
+                 std::to_string(match.allowed) + "  vs " + name;
+        }
+        const std::time_t when = match.when;
+        std::tm tm{};
+        localtime_s(&tm, &when);
+        char date[32];
+        std::strftime(date, sizeof date, "%Y-%m-%d  %H:%M", &tm);
+        return std::to_string(historyIndex_ + 1) + "/" + std::to_string(history_.size()) + "   " + date;
+      }
+      case kLanOpponent: {
+        if (!o) return "None yet";
+        char t[24];
+        std::snprintf(t, sizeof t, "Player %04X", unsigned(o->xuid & 0xFFFF));
+        return (o->name.empty() ? std::string(t) : o->name) + "  (" + std::to_string(opponent_ + 1) + "/" +
+               std::to_string(opponents_.size()) + ")";
+      }
+      case kLanRecord: return o ? record(o->wins, o->losses, o->ties) : "-";
+      case kLanPoints: return o ? std::to_string(o->pointsFor) + " - " + std::to_string(o->pointsAgainst) : "-";
+      case kLanLast: {
+        if (!o || !o->lastPlayed) return "-";
+        const std::time_t when = static_cast<std::time_t>(o->lastPlayed);
+        std::tm tm{};
+        localtime_s(&tm, &when);
+        char t[32];
+        std::strftime(t, sizeof t, "%Y-%m-%d %H:%M", &tm);
+        return t;
+      }
+      default: return "";
+    }
+  }
+  std::vector<lan_records::Opponent> opponents_;
+  std::string overall_, rank_;
+  double next_rank_refresh_ = 0;
+  int opponent_ = 0;
+  std::vector<lan_records::Match> history_;
+  int historyIndex_ = 0;
+
+  // ---- name editor: keyboard typing, or a controller picking letters
+  static constexpr size_t kMaxName = 15;
+  static constexpr const char* kNameChars =
+      " ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+  bool editing_ = false;
+  std::string name_;
+  size_t cursor_ = 0;
+  std::array<bool, 256> keys_{};
+  void StartNameEdit() {
+    editing_ = true;
+    name_ = GetText("blitz.lan_name");
+    if (name_.empty()) name_ = lan_records::Name(LanXuid());
+    name_ = name_.substr(0, kMaxName);
+    cursor_ = name_.size();
+    for (int vk = 0; vk < 256; ++vk) keys_[vk] = KeyDown(vk);  // the key that opened it is already down
+    status_.clear();
+  }
+  void InsertChar(char c) {
+    if (name_.size() >= kMaxName) return;
+    name_.insert(name_.begin() + static_cast<std::ptrdiff_t>(cursor_), c);
+    ++cursor_;
+  }
+  void EditName(const InputState& in, double now) {
+    const bool front = OurWindowInFront();
+    auto pressed = [&](int vk) {
+      const bool down = front && KeyDown(vk);
+      const bool edge = down && !keys_[vk];
+      keys_[vk] = down;
+      return edge;
+    };
+    bool save = false, cancel = false;
+    const bool shift = front && KeyDown(VK_SHIFT);
+    for (int vk = 'A'; vk <= 'Z'; ++vk)
+      if (pressed(vk)) InsertChar(static_cast<char>(shift ? vk : vk - 'A' + 'a'));
+    for (int vk = '0'; vk <= '9'; ++vk)
+      if (pressed(vk)) InsertChar(static_cast<char>(vk));
+    for (int vk = VK_NUMPAD0; vk <= VK_NUMPAD9; ++vk)
+      if (pressed(vk)) InsertChar(static_cast<char>('0' + vk - VK_NUMPAD0));
+    if (pressed(VK_SPACE)) InsertChar(' ');
+    if (pressed(VK_OEM_MINUS)) InsertChar(shift ? '_' : '-');
+    if (pressed(VK_BACK) && cursor_ > 0) name_.erase(--cursor_, 1);
+    if (pressed(VK_DELETE) && cursor_ < name_.size()) name_.erase(cursor_, 1);
+    if (pressed(VK_HOME)) cursor_ = 0;
+    if (pressed(VK_END)) cursor_ = name_.size();
+    if (pressed(VK_RETURN)) save = true;
+    if (pressed(VK_ESCAPE)) cancel = true;
+    // Controller (and arrow keys). The keyboard's Space/Enter/Esc/Backspace were handled above.
+    const bool kb_accept = front && (KeyDown(VK_SPACE) || KeyDown(VK_RETURN));
+    const bool kb_back = front && (KeyDown(VK_ESCAPE) || KeyDown(VK_BACK));
+    if (accept_.Update(in.accept && !kb_accept, now, false)) save = true;
+    if (back_.Update(in.back && !kb_back, now, false)) cancel = true;
+    if (left_.Update(in.left, now) && cursor_ > 0) --cursor_;
+    if (right_.Update(in.right, now) && cursor_ < name_.size()) ++cursor_;
+    const bool up = up_.Update(in.up, now), down = down_.Update(in.down, now);
+    if ((up || down) && (cursor_ < name_.size() || name_.size() < kMaxName)) {
+      if (cursor_ == name_.size()) name_.push_back(' ');
+      const std::string chars = kNameChars;
+      const size_t at = chars.find(name_[cursor_]);
+      const int n = static_cast<int>(chars.size());
+      const int i = at == std::string::npos ? 0 : static_cast<int>(at);
+      name_[cursor_] = chars[static_cast<size_t>((i + (up ? 1 : n - 1)) % n)];
+    }
+    if (cancel) { editing_ = false; wait_release_ = true; return; }
+    if (save) {
+      const size_t a = name_.find_first_not_of(' ');
+      const std::string name = a == std::string::npos ? "" : name_.substr(a, name_.find_last_not_of(' ') - a + 1);
+      Set("blitz.lan_name", name);
+      Save();
+      lan::ApplyName();
+      status_ = name.empty() ? "Name cleared: your profile's name is back."
+                             : "Saved. Other players see it from your next match.";
+      editing_ = false;
+      wait_release_ = true;
+    }
+  }
+#endif
+
   rex::ui::IUISystem& ui_;
   std::atomic<LauncherChoice>* launcher_;
-  const std::vector<Row>& rows_;
+  std::vector<Row> rows_;
+  bool lan_page_ = false;
   int sel_ = 0;
   bool quit_armed_ = false;
   bool wait_release_ = true;
@@ -617,6 +905,28 @@ class BlitzMenu final : public rex::ui::IDialog {
   std::string status_;
   Repeater up_, down_, left_, right_, accept_, back_;
 };
+
+#ifdef _WIN32
+// "Ping 12 ms" / rematch invite in the top right during a LAN session.
+class LanPing final : public rex::ui::DialogBase {
+ public:
+  bool NeedsContinuousPaint() const override { return false; }
+  bool Draw(ImGuiIO& io) override {
+    const auto label = lan::PingLabel();
+    if (label.empty()) return true;
+    const float scale = std::clamp(io.DisplaySize.y / 900.f, .65f, 2.5f);
+    const float size = 18 * scale, pad = 8 * scale;
+    auto* font = ImGui::GetFont();
+    const auto width = font->CalcTextSizeA(size, FLT_MAX, 0, label.c_str()).x;
+    const float x = io.DisplaySize.x - width - 4 * pad;
+    auto* dl = ImGui::GetForegroundDrawList();
+    dl->AddRectFilled({x, 2 * pad}, {x + width + 2 * pad, 4 * pad + size}, IM_COL32(0,0,0,170), 4 * scale);
+    dl->AddText(font, size, {x + pad, 3 * pad}, IM_COL32(245,245,245,255), label.c_str());
+    return true;
+  }
+};
+
+#endif
 
 // ------------------------------------------------------------------ chord watcher
 std::atomic<bool> g_watch_running{false};
@@ -642,9 +952,16 @@ bool AnyRestartPending() {
 
 void StartMenuChordWatcher(rex::ui::IUISystem& ui) {
   if (g_watch_running.exchange(true)) return;
+#ifdef _WIN32
+  if (Settings().lan_play.Get())
+    ui.PostTask([&ui] { ui.AddDialog(std::make_unique<LanPing>()); });
+#endif
   g_watch_thread = std::thread([&ui] {
     bool was_down = false;
     while (g_watch_running.load()) {
+#ifdef _WIN32
+      if (Settings().lan_play.Get()) lan::PollPeer();
+#endif
       const bool down = MenuChordDown();
       if (down && !was_down) {
         ui.PostTask([&ui] { ui.ToggleOverlay(kMenuOverlayName); });
@@ -658,6 +975,9 @@ void StartMenuChordWatcher(rex::ui::IUISystem& ui) {
 void StopMenuChordWatcher() {
   if (!g_watch_running.exchange(false)) return;
   if (g_watch_thread.joinable()) g_watch_thread.join();
+#ifdef _WIN32
+  lan::Shutdown();
+#endif
 }
 
 }  // namespace blitz

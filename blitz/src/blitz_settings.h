@@ -20,6 +20,24 @@ class BlitzSettings : public rex::SettingOwner {
   REX_SETTING(bool, check_updates, true,
               "The launcher asks GitHub for a newer release and offers to install it");
   REX_SETTING(bool, skip_intro, false, "Skip the opening logo video");
+  REX_SETTING(bool, lan_play, false,
+              "Xbox LIVE over your local network: the game's Xbox LIVE menus find and join "
+              "games hosted by other copies on the same LAN or VPN (Windows; no Microsoft "
+              "service is used). Other PCs on that network can reach this one while it is on",
+              rex::kRestart);
+  REX_SETTING(std::string, lan_peers, "",
+              "LAN play: extra addresses to look for games at, comma separated (for networks "
+              "that block broadcasts, or VPN LANs such as Radmin or ZeroTier)");
+  REX_SETTING(std::string, lan_address, "",
+              "LAN play: this PC's address to give other players (empty: picked automatically)");
+  REX_SETTING(std::string, lan_name, "",
+              "LAN play: your name, shown in game and to other players (empty: your profile's name)");
+  REX_SETTING(i32, lan_bonus_mode, 0,
+              "LAN play: bonus mode for games you host (0 off, 1 Prison Ball, 2 Butterfingaz, "
+              "3 Make It Take It, 4 Lucky 7's, 5 Pain, 6 Bone Crushers); players who join play it too",
+              rex::Range{0, 6});
+  REX_SETTING(i32, lan_discovery_port, 14340, "LAN play: UDP port used to find games",
+              rex::Range{1024, 65527});  // the next 8 ports are used too
   REX_SETTING(i32, save_backups, 10,
               "At each start, copy the saves (user folder) to save_backups and keep this many "
               "copies; 0 turns it off. Skipped when the saves haven't changed, and inside "
