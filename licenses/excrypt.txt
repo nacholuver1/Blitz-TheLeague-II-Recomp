@@ -1,0 +1,123 @@
+ExCrypt
+=======
+
+---- LICENSE ----
+
+BSD 3-Clause License
+
+Copyright (c) 2020, emoose
+All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are met:
+
+1. Redistributions of source code must retain the above copyright notice, this
+   list of conditions and the following disclaimer.
+
+2. Redistributions in binary form must reproduce the above copyright notice,
+   this list of conditions and the following disclaimer in the documentation
+   and/or other materials provided with the distribution.
+
+3. Neither the name of the copyright holder nor the names of its
+   contributors may be used to endorse or promote products derived from
+   this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE
+FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR
+SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
+CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
+OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+---- excrypt_sha2.c (Brian Gladman) ----
+
+/*
+---------------------------------------------------------------------------
+Copyright (c) 1998-2010, Brian Gladman, Worcester, UK. All rights reserved.
+
+The redistribution and use of this software (with or without changes)
+is allowed without the payment of fees or royalties provided that:
+
+source code distributions include the above copyright notice, this
+list of conditions and the following disclaimer;
+
+binary distributions include the above copyright notice, this list
+of conditions and the following disclaimer in their documentation.
+
+This software is provided 'as is' with no explicit or implied warranties
+in respect of its operation, including, but not limited to, correctness
+and fitness for purpose.
+---------------------------------------------------------------------------
+Issue Date: 20/12/2007
+
+This code implements sha256, sha384 and sha512 but the latter two
+functions rely on efficient 64-bit integer operations that may not be
+very efficient on 32-bit machines
+
+The sha256 functions use a type 'sha256_ctx' to hold details of the
+current hash state and uses the following three calls:
+
+    void sha256_begin( sha256_ctx ctx[1] )
+    void sha256_hash( const unsigned char data[],
+                          unsigned long len, sha256_ctx ctx[1] )
+    void sha_end1( unsigned char hval[], sha256_ctx ctx[1] )
+
+The first subroutine initialises a hash computation by setting up the
+context in the sha256_ctx context. The second subroutine hashes 8-bit
+bytes from array data[] into the hash state withinh sha256_ctx context,
+the number of bytes to be hashed being given by the the unsigned long
+integer len.  The third subroutine completes the hash calculation and
+places the resulting digest value in the array of 8-bit bytes hval[].
+
+The sha384 and sha512 functions are similar and use the interfaces:
+
+    void sha384_begin( sha384_ctx ctx[1] );
+    void sha384_hash( const unsigned char data[],
+                          unsigned long len, sha384_ctx ctx[1] );
+    void sha384_end( unsigned char hval[], sha384_ctx ctx[1] );
+
+    void sha512_begin( sha512_ctx ctx[1] );
+    void sha512_hash( const unsigned char data[],
+                          unsigned long len, sha512_ctx ctx[1] );
+    void sha512_end( unsigned char hval[], sha512_ctx ctx[1] );
+
+In addition there is a function sha2 that can be used to call all these
+functions using a call with a hash length parameter as follows:
+
+    int sha2_begin( unsigned long len, sha2_ctx ctx[1] );
+    void sha2_hash( const unsigned char data[],
+                          unsigned long len, sha2_ctx ctx[1] );
+    void sha2_end( unsigned char hval[], sha2_ctx ctx[1] );
+
+The data block length in any one call to any of these hash functions must
+be no more than 2^32 - 1 bits or 2^29 - 1 bytes.
+
+My thanks to Erik Andersen <andersen@codepoet.org> for testing this code
+on big-endian systems and for his assistance with corrections
+*/
+
+---- excrypt_sha2.h (Brian Gladman) ----
+
+/*
+---------------------------------------------------------------------------
+Copyright (c) 1998-2010, Brian Gladman, Worcester, UK. All rights reserved.
+
+The redistribution and use of this software (with or without changes)
+is allowed without the payment of fees or royalties provided that:
+
+  source code distributions include the above copyright notice, this
+  list of conditions and the following disclaimer;
+
+  binary distributions include the above copyright notice, this list
+  of conditions and the following disclaimer in their documentation.
+
+This software is provided 'as is' with no explicit or implied warranties
+in respect of its operation, including, but not limited to, correctness
+and fitness for purpose.
+---------------------------------------------------------------------------
+Issue Date: 20/12/2007
+*/

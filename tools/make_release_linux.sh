@@ -10,7 +10,6 @@ CMAKE_VERSION="$(sed -n 's/^project([a-z0-9]* VERSION \([0-9.]*\).*/\1/p' "$ROOT
 [ -n "$CMAKE_VERSION" ] || { echo "no project(... VERSION x.y.z) in blitz/CMakeLists.txt" >&2; exit 1; }
 if [ "${1:-}" = "--no-build" ] || [ -z "${1:-}" ]; then VERSION="$CMAKE_VERSION"; else VERSION="$1"; shift; fi
 [ "$VERSION" = "$CMAKE_VERSION" ] || { echo "version $VERSION differs from CMakeLists.txt's $CMAKE_VERSION" >&2; exit 1; }
-SDK="$ROOT/deps/rexglue-sdk"
 BIN="$ROOT/blitz/out/build/linux-amd64/Release"
 NAME="BlitzTheLeagueII-$VERSION-linux-x64"
 STAGE="$ROOT/dist/$NAME"
@@ -27,17 +26,13 @@ cp "$ROOT/release/README.txt" "$STAGE/"
 # RecompLauncher reads this next to the binary (Easy Setup, settings)
 cp "$ROOT/recomplauncher.json" "$STAGE/"
 
+# Licenses: this project, plus one text per third-party component built into the
+# binaries, kept in licenses/ (THIRD_PARTY_NOTICES.md lists them).
+cp "$ROOT"/licenses/*.txt "$STAGE/licenses/"
 cp "$ROOT/LICENSE" "$STAGE/licenses/blitz-recomp.txt"
 cp "$ROOT/THIRD_PARTY_NOTICES.md" "$STAGE/licenses/"
-cp "$SDK/LICENSE" "$STAGE/licenses/rexglue-sdk.txt"
-for dir in "$SDK"/thirdparty/*/; do
-  lib="$(basename "$dir")"
-  for f in "$dir"LICEN[SC]E* "$dir"COPYING*; do
-    [ -f "$f" ] || continue
-    name="$lib-$(basename "$f")"
-    [[ "$name" == *.txt ]] || name="$name.txt"
-    cp "$f" "$STAGE/licenses/$name"
-  done
+for f in $(grep -oE '`[a-z0-9._-]+\.txt`' "$ROOT/THIRD_PARTY_NOTICES.md" | tr -d '`'); do
+  [ -f "$STAGE/licenses/$f" ] || { echo "licence text named in THIRD_PARTY_NOTICES.md but not packed: $f" >&2; exit 1; }
 done
 
 # Guard: nothing from the game may end up in the download.

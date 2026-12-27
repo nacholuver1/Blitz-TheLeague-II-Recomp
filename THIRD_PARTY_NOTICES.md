@@ -2,15 +2,50 @@
 
 ## ReXGlue SDK
 
-https://github.com/rexglue/rexglue-sdk — BSD 3-Clause License.
-Copyright (c) 2026, Tom Clay. Portions derived from the Xenia project,
-Copyright (c) 2022, Ben Vanik and Xenia project contributors (https://xenia.jp).
+https://github.com/rexglue/rexglue-sdk v0.11.0, BSD 3-Clause. Copyright (c) 2026, Tom Clay. Portions
+derived from the Xenia project, Copyright (c) 2022, Ben Vanik and Xenia project contributors
+(https://xenia.jp). This repository applies patches to the SDK (`patches/`), which stay under the
+SDK's license.
 
-The SDK and the libraries it bundles (SDL3, Dear ImGui, spdlog, toml++,
-FFmpeg, glslang, xxHash, Tracy, libmspack and others) are distributed under
-their own licenses; the release zip includes each one in `licenses/`.
-This repository applies small patches to the SDK (`patches/`), which stay
-under the SDK's license.
+## Components built into the release
+
+Each text below is in `licenses/`, in the repository and in every download.
+
+| Component | Licence | Text | Built into |
+| --- | --- | --- | --- |
+| ReXGlue SDK and Xenia | BSD 3-Clause | `rexglue-sdk-and-xenia.txt` | the `rex*` libraries and the game exe |
+| VIXL and freedreno code in the SDK | BSD 3-Clause, MIT | `rexglue-sdk-borrowed-code.txt` | `rexbase`, GPU libraries |
+| FFmpeg 4.4, xenia fork | LGPL 2.1+ (some files MIT, BSD, zlib, IJG) | `ffmpeg.txt`, `ffmpeg-file-notices.txt` | `rexkernel` |
+| libmspack | LGPL 2.1 | `libmspack.txt` | `rexfilesystem` |
+| ExCrypt (with Brian Gladman's SHA-2) | BSD 3-Clause | `excrypt.txt` | `rexkernel`, `rexfilesystem` |
+| TLSF | BSD 3-Clause | `tlsf.txt` | `rexkernel` |
+| xxHash | BSD 2-Clause | `xxhash.txt` | `rexbase`, `rexkernel`, GPU libraries |
+| spdlog | MIT | `spdlog.txt` | `rexbase` |
+| toml++ (with Bjoern Hoehrmann's UTF-8 decoder) | MIT | `tomlplusplus.txt` | SDK libraries |
+| SIMD Everywhere | MIT | `simde.txt` | SDK libraries |
+| glslang | BSD and others | `glslang.txt` | Vulkan GPU library |
+| Dear ImGui | MIT | `dear-imgui.txt` | `rexui` |
+| Proggy fonts (Tristan Grimmer) | MIT | `proggy-fonts.txt` | `rexui` |
+| stb_image | MIT or public domain | `stb_image.txt` | `rexui` |
+| RenderDoc API header | MIT | `renderdoc-api-header.txt` | GPU libraries |
+| NVIDIA FXAA 3.11 shaders | BSD 3-Clause | `fxaa.txt` | GPU libraries |
+| GPU pacing code from the Skullburglar recomp | BSD 3-Clause | `skullburglar.txt` | Vulkan GPU library |
+| DXBC checksum (AMD, RSA MD5) | see text | `dxbc-checksum.txt` | Direct3D 12 GPU library |
+| DirectXShaderCompiler API headers | NCSA | `directx-shader-compiler-headers.txt` | Direct3D 12 GPU library |
+| Vulkan headers | Apache 2.0 | `vulkan-headers.txt`, `apache-2.0.txt` | Vulkan GPU library, SDL |
+| Vulkan Memory Allocator | MIT | `vulkan-memory-allocator.txt` | Vulkan GPU library |
+| SDL 3 | zlib | `sdl3.txt` | `SDL3` |
+| HIDAPI and yuv2rgb inside SDL | BSD | `sdl3-hidapi.txt`, `sdl3-yuv2rgb.txt` | `SDL3` |
+| Other notices inside SDL | see text | `sdl3-other-notices.txt` | `SDL3` |
+| Wayland protocol definitions | MIT and similar | `wayland-protocols.txt` | `SDL3` (Linux) |
+| Tracy client and the libraries inside it | BSD, MIT | `tracy.txt`, `tracy-bundled.txt` | `TracyClient` |
+| libbacktrace inside Tracy | BSD 3-Clause | `tracy-libbacktrace.txt` | `TracyClient` (Linux) |
+
+FFmpeg and libmspack are LGPL. Their source is public at the commits this build uses:
+https://github.com/wmarti/FFmpeg/tree/0604b464c7cb4ebc94940cf1f324a3b26b87717c and
+https://github.com/kyz/libmspack/tree/305907723a4e7ab2018e58040059ffb5e77db837 . Each is linked into
+its own library, which you can rebuild from this repository and the SDK (see `patches/` and `tools/`)
+and drop in place of the shipped one.
 
 ## AMD FidelityFX CAS and FSR 1
 

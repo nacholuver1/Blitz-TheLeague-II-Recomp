@@ -18,7 +18,6 @@ if (-not $cmakeVersion) { throw "no project(... VERSION x.y.z) in blitz\CMakeLis
 if (-not $Version) { $Version = $cmakeVersion }
 if ($Version -ne $cmakeVersion) { throw "-Version $Version differs from CMakeLists.txt's ${cmakeVersion}: bump it there" }
 $bin = Join-Path $root "blitz\out\build\win-amd64\Release"
-$sdk = Join-Path $root "deps\rexglue-sdk"
 $name = "BlitzTheLeagueII-$Version-win64"
 $dist = Join-Path $root "dist"
 $stage = Join-Path $dist $name
@@ -42,20 +41,17 @@ Copy-Item (Join-Path $root "release\README.txt") $stage
 # RecompLauncher reads this next to the exe (Easy Setup, settings): docs/ADD-SUPPORT.md upstream
 Copy-Item (Join-Path $root "recomplauncher.json") $stage
 
-# Licenses: this project, the SDK (covers Xenia), and every SDK third-party library.
+# Licenses: this project, plus one text per third-party component built into the
+# binaries, kept in licenses\ (THIRD_PARTY_NOTICES.md lists them). After moving the
+# SDK to another version, check that folder against what the build links.
 $lic = Join-Path $stage "licenses"
 New-Item -ItemType Directory -Force $lic | Out-Null
+Copy-Item (Join-Path $root "licenses\*.txt") $lic
 Copy-Item (Join-Path $root "LICENSE") (Join-Path $lic "blitz-recomp.txt")
 Copy-Item (Join-Path $root "THIRD_PARTY_NOTICES.md") $lic
-Copy-Item (Join-Path $sdk "LICENSE") (Join-Path $lic "rexglue-sdk.txt")
-Get-ChildItem (Join-Path $sdk "thirdparty") -Directory | ForEach-Object {
-  $files = Get-ChildItem $_.FullName -File | Where-Object { $_.Name -match '^(LICEN[SC]E|COPYING)' }
-  foreach ($f in $files) {
-    $dest = "$($_.Name)-$($f.Name)"
-    if ($dest -notlike "*.txt") { $dest += ".txt" }
-    Copy-Item $f.FullName (Join-Path $lic $dest)
-  }
-}
+$missing = [regex]::Matches((Get-Content (Join-Path $root "THIRD_PARTY_NOTICES.md") -Raw), '`([a-z0-9._-]+\.txt)`') |
+  ForEach-Object { $_.Groups[1].Value } | Where-Object { -not (Test-Path (Join-Path $lic $_)) }
+if ($missing) { throw "licence texts named in THIRD_PARTY_NOTICES.md but not packed: $($missing -join ', ')" }
 
 # Guard: nothing from the game may end up in the download.
 $bad = Get-ChildItem $stage -Recurse -File |
