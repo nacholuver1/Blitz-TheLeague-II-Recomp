@@ -113,3 +113,5 @@ gain under a processor limit is established. Both pairs: catch-up on was not wor
 User play test (release-like settings, 30 mode, 30 +-4 ms delay, catch-up at its default): "seemed ok".
 Log: 159 s in play, median 60 steps/s (p5 58.1), 20 pictures/s, no stops. Controller worked when the
 user started it by double-click (not when started from the background).
+
+1.3.1 release package (fresh copy, first-run setup): user tested, "It works".
