@@ -410,6 +410,16 @@ REX_HOOK_RAW(sub_824D9538) {
 // callback gets the interval with each swap, and 30 mode reads the last one,
 // or those scenes would get a second game step and run at double speed.
 //
+// Catch-up (blitz.frame_catchup, on by default; 30 mode only, not with LAN
+// play): 30 mode's two steps per drawn frame still slow the game down below 30
+// pictures a second. With catch-up a late pacer adds skipped passes, up to
+// four steps per drawn frame, until the steps match the vblanks that passed.
+// Lateness beyond that is dropped.
+//
+// Speed line: every 5 s, game steps, drawn frames and vblanks per second, and
+// the time a game step and a drawn frame take, so a player's log shows how fast
+// the game ran.
+//
 // blitz.frame_diag (off, not saved): once a second, log frame-task passes,
 // renders skipped, game steps (sub_82333680), presents (sub_824B33A0), the
 // game mode and the early-check state.
@@ -427,9 +437,17 @@ VblankClock g_vblank;
 struct FramePacer {  // main thread only
   bool active = false;      // in 30-mode pairs (false: 60 mode or the game's own path)
   bool render_next = true;
-  u64 mark = 0;             // vblank count the next skipped pass waits two vblanks from
+  u64 mark = 0;             // vblank count this drawn frame's steps are counted from
+  u32 steps = 0;            // game steps since the mark
 };
 FramePacer g_pacer;
+
+constexpr u32 kMaxStepsPerFrame = 4;  // catch-up limit
+constexpr u64 kMaxVblanksOwed = 2;    // lateness carried to the next drawn frame
+
+bool CatchUp() {
+  return blitz::Settings().frame_catchup.Get() && !blitz::Settings().lan_play.Get();
+}
 
 // Set while 30 mode draws a frame that carries two game steps (see the frame
 // timer hook below).
@@ -447,17 +465,31 @@ bool g_loading_scene = false;
 // The game's last present interval in vblanks (1 = 60 fps, 2 = locked 30).
 std::atomic<u32> g_present_interval{0};  // 0 until the first swap
 
-// A skipped pass: wait until two vblanks have passed since the last one.
-void WaitSecondVblank() {
-  const u64 target = g_pacer.mark + 2;
+// A skipped pass. Without catch-up: wait until two vblanks have passed since the
+// last one. With it, while the pacer is behind, ask for another skipped pass
+// instead (false: the next pass must skip its render too).
+bool FinishSkippedPass() {
+  const bool catch_up = CatchUp();
+  ++g_pacer.steps;
+  if (catch_up && g_pacer.steps < kMaxStepsPerFrame &&
+      g_vblank.count.load() > g_pacer.mark + g_pacer.steps) {
+    return false;
+  }
+  const u64 target = g_pacer.mark + g_pacer.steps;
   if (g_vblank.count.load() < target) {
     std::unique_lock lock(g_vblank.mutex);
     // Bounded: vblanks always run, but never hang the game if they stop.
     g_vblank.cv.wait_for(lock, std::chrono::milliseconds(50),
                          [&] { return g_vblank.count.load() >= target; });
   }
-  // A late pass starts a new grid here; missed vblanks are not made up.
-  g_pacer.mark = g_vblank.count.load();
+  const u64 now = g_vblank.count.load();
+  // Without catch-up a late pass starts a new grid here; missed vblanks are not
+  // made up. With it, a little lateness is carried into the next drawn frame.
+  g_pacer.mark = !catch_up || now < target ? now
+                 : now - target > kMaxVblanksOwed ? now - kMaxVblanksOwed
+                                                 : target;
+  g_pacer.steps = 0;
+  return true;
 }
 
 bool EarlyCheckB(u8* base) {
@@ -502,6 +534,99 @@ void FrameDiagTick(u8* base) {
       d.halved.exchange(0));
   d.last = now;
 }
+// The speed line. One frame-task pass is one game step. Main thread only.
+struct SpeedLine {
+  using Clock = std::chrono::steady_clock;
+  Clock::time_point since{}, left{};
+  Clock::duration step_time{}, draw_time{};
+  u64 vblanks = 0;
+  u32 passes = 0, draws = 0, locked30 = 0;
+  bool started = false;
+};
+SpeedLine g_speed;
+
+void SpeedEnter() {
+  if (!g_speed.started) return;
+  g_speed.step_time += SpeedLine::Clock::now() - g_speed.left;
+}
+
+void SpeedLeave(u8* base) {
+  auto& s = g_speed;
+  const auto now = SpeedLine::Clock::now();
+  s.left = now;
+  if (!s.started) {
+    s.started = true;
+    s.since = now;
+    s.vblanks = g_vblank.count.load();
+    s.draws = 0;  // the first pass's draw is before the baseline
+    s.draw_time = {};
+    return;
+  }
+  ++s.passes;
+  if (g_present_interval.load(std::memory_order_relaxed) >= 2) ++s.locked30;
+  if (now - s.since < std::chrono::seconds(5)) return;
+  using Ms = std::chrono::duration<double, std::milli>;
+  const double secs = std::chrono::duration<double>(now - s.since).count();
+  const u64 vblanks = g_vblank.count.load();
+  REXLOG_INFO(
+      "blitz speed: {:.0f} game steps/s (60 = full speed), {:.0f} pictures/s, {:.0f} vblanks/s | "
+      "step {:.1f} ms, draw {:.1f} ms | frame mode {}{} | game mode {}, game's own 30 lock {}%",
+      s.passes / secs, s.draws / secs, (vblanks - s.vblanks) / secs,
+      s.passes ? Ms(s.step_time).count() / s.passes : 0.0,
+      s.draws ? Ms(s.draw_time).count() / s.draws : 0.0, blitz::FrameMode30() ? 30 : 60,
+      blitz::FrameMode30() && CatchUp() ? " with catch-up" : "", u32{REX_LOAD_U32(kGameMode)},
+      s.passes ? s.locked30 * 100 / s.passes : 0);
+  s.since = now;
+  s.vblanks = vblanks;
+  s.step_time = s.draw_time = {};
+  s.passes = s.draws = s.locked30 = 0;
+}
+
+// The guest return addresses up the stack: each frame's first word points to the
+// caller's frame, whose return address is 8 bytes below it.
+std::string GuestCallChain(PPCContext& ctx, u8* base) {
+  char address[16];
+  std::snprintf(address, sizeof(address), "%08X", static_cast<u32>(ctx.lr));
+  std::string chain = address;
+  u32 sp = ctx.r1.u32;
+  // Only read inside this thread's stack (the PCR's base and limit).
+  const u32 top = ctx.r13.u32 ? u32{REX_LOAD_U32(ctx.r13.u32 + 0x70)} : 0;
+  const u32 limit = ctx.r13.u32 ? u32{REX_LOAD_U32(ctx.r13.u32 + 0x74)} : 0;
+  if (limit == 0 || sp < limit || sp >= top) return chain;
+  for (int depth = 0; depth < 24; ++depth) {
+    const u32 caller = REX_LOAD_U32(sp);
+    if (caller <= sp || caller >= top || (caller & 0xF)) break;
+    sp = caller;
+    const u32 ret = REX_LOAD_U32(sp - 8);
+    if (ret >= 0x82000000 && ret < 0x83000000) {
+      std::snprintf(address, sizeof(address), " <- %08X", ret);
+      chain += address;
+    }
+  }
+  return chain;
+}
+}  // namespace
+
+// ---------------------------------------------------------------------------
+// Why the game stopped itself (player report 246394: "*** STOP: 0x00000000"
+// after 17 minutes, with nothing to say where it came from). sub_82711B08 is the
+// C runtime's exit routine (exit, _exit, abort paths) and sub_827119D0 a bare
+// stop; both end in KeBugCheck. Log who asked.
+// ---------------------------------------------------------------------------
+REX_HOOK_RAW(sub_82711B08) {
+  REXLOG_ERROR("blitz stop: the game is exiting (code {}, {} {}), called from {}", ctx.r3.u32,
+               ctx.r4.u32, ctx.r5.u32, GuestCallChain(ctx, base));
+  __imp__sub_82711B08(ctx, base);
+}
+
+REX_HOOK_RAW(sub_827119D0) {
+  REXLOG_ERROR("blitz stop: the game is stopping itself, called from {}", GuestCallChain(ctx, base));
+  __imp__sub_827119D0(ctx, base);
+}
+
+namespace {
+// Scene time step per game step with catch-up: a step is one vblank of game time.
+constexpr f64 kStepSeconds = 1.0 / 60.0;
 }  // namespace
 
 // ---------------------------------------------------------------------------
@@ -516,6 +641,8 @@ void FrameDiagTick(u8* base) {
 // time step is halved after the timer runs, so the two steps together add up to
 // real time. It stays halved until the next drawn frame's timer call overwrites
 // it; the frame rate and the ring (read by the render side) are left as measured.
+// With catch-up a drawn frame carries two to four steps, not known yet when the
+// timer runs, so each step gets one vblank's time instead.
 // ---------------------------------------------------------------------------
 constexpr u32 kFrameTimerPtr = 0x82985B28;
 
@@ -524,7 +651,7 @@ REX_HOOK_RAW(sub_824453D8) {
   __imp__sub_824453D8(ctx, base);
   if (g_pair_render && timer != 0 && timer == REX_LOAD_U32(kFrameTimerPtr)) {
     const f64 step = std::bit_cast<f64>(u64{REX_LOAD_U64(timer + 200)});
-    REX_STORE_U64(timer + 200, std::bit_cast<u64>(step * 0.5));
+    REX_STORE_U64(timer + 200, std::bit_cast<u64>(CatchUp() ? kStepSeconds : step * 0.5));
     if (blitz::Settings().frame_diag.Get()) g_frame_diag.halved++;
   }
 }
@@ -556,7 +683,81 @@ REX_HOOK_RAW(sub_824A8FD0) {
   __imp__sub_824A8FD0(ctx, base);
 }
 
+// Loading-screen redraw (blitz.loading_redraw_fix). While loading, the game
+// calls sub_82202B70 between pieces of work; it draws the loading screen once
+// 30,000 us have built up. It stamps its time (0x82974688) before drawing, so a
+// draw that takes 30 ms or more makes the very next call draw again: loading
+// advances one piece per drawn frame and looks stuck (2026-12-30, slowed GPU:
+// every call drew for 100 s; with a fresh stamp after each draw the match
+// started 15 s later). After a slow draw the stamp is taken again, so the game
+// gets its 30 ms of work between draws. The same 30,000 us total also moves the
+// loading animation, so the time skipped is added back at the next draw. A draw
+// under 20 ms keeps the game's own timing. blitz.frame_diag logs
+// calls and draws every 5 s.
+namespace {
+constexpr u32 kPumpAccumulator = 0x82974684;  // microseconds toward the next draw
+constexpr u32 kPumpStamp = 0x82974688;        // milliseconds * 1000
+constexpr auto kSlowDraw = std::chrono::milliseconds(20);
+
+struct Pump {
+  SpeedLine::Clock::time_point logged{};
+  u32 calls = 0, draws = 0, restamps = 0;
+  u32 owed = 0;  // time the restamps took from the animation, microseconds
+};
+thread_local Pump t_pump;
+thread_local bool t_in_pump = false;
+
+// The game's millisecond tick, in the pump's unit.
+u32 PumpNow(PPCContext& ctx, u8* base) {
+  PPCContext scratch = ctx;
+  sub_82490F60(scratch, base);
+  return scratch.r3.u32 * 1000u;
+}
+}  // namespace
+
+// The loading screen's draw (the normal render calls it too).
+REX_HOOK_RAW(sub_823D7B80) {
+  if (!t_in_pump) {
+    __imp__sub_823D7B80(ctx, base);
+    return;
+  }
+  const auto start = SpeedLine::Clock::now();
+  __imp__sub_823D7B80(ctx, base);
+  auto& p = t_pump;
+  ++p.draws;
+  if (SpeedLine::Clock::now() - start >= kSlowDraw && blitz::Settings().loading_redraw_fix.Get()) {
+    const u32 now = PumpNow(ctx, base);
+    p.owed += now - u32{REX_LOAD_U32(kPumpStamp)};
+    REX_STORE_U32(kPumpStamp, now);
+    ++p.restamps;
+  }
+}
+
+// The pump's first call once the 30,000 us have built up, before it moves the
+// animation: hand back the skipped time here.
+REX_HOOK_RAW(sub_824874A0) {
+  if (t_in_pump && t_pump.owed) {
+    REX_STORE_U32(kPumpAccumulator, u32{REX_LOAD_U32(kPumpAccumulator)} + t_pump.owed);
+    t_pump.owed = 0;
+  }
+  __imp__sub_824874A0(ctx, base);
+}
+
+REX_HOOK_RAW(sub_82202B70) {
+  auto& p = t_pump;
+  t_in_pump = true;
+  __imp__sub_82202B70(ctx, base);
+  t_in_pump = false;
+  ++p.calls;
+  const auto now = SpeedLine::Clock::now();
+  if (blitz::Settings().frame_diag.Get() && now - p.logged >= std::chrono::seconds(5)) {
+    p.logged = now;
+    REXLOG_INFO("loading redraw: calls {} draws {} restamps {}", p.calls, p.draws, p.restamps);
+  }
+}
+
 REX_HOOK_RAW(sub_82331858) {
+  SpeedEnter();
   const bool mode30 = blitz::FrameMode30();
   const bool diag = blitz::Settings().frame_diag.Get();
   if (!mode30 && !diag) {
@@ -565,6 +766,7 @@ REX_HOOK_RAW(sub_82331858) {
     g_scene_passes = 0;
     g_loading_scene = false;
     __imp__sub_82331858(ctx, base);
+    SpeedLeave(base);
     return;
   }
   auto& d = g_frame_diag;
@@ -572,6 +774,11 @@ REX_HOOK_RAW(sub_82331858) {
   if (diag) {
     if (EarlyCheckA(base)) d.early_a++;
     if (EarlyCheckB(base)) d.early_b++;
+    static bool chain_logged = false;  // checks the stop hooks' stack walk
+    if (!chain_logged) {
+      chain_logged = true;
+      REXLOG_INFO("frame diag: frame task called from {}", GuestCallChain(ctx, base));
+    }
   }
   const u32 mode = REX_LOAD_U32(kGameMode);
   const bool scene_ran = g_scene_this_pass;
@@ -600,24 +807,28 @@ REX_HOOK_RAW(sub_82331858) {
       g_pacer.active = true;
       g_pacer.mark = g_vblank.count.load();
     }
+    g_pacer.steps = 1;  // this pass's step
     g_pair_render = true;
     sub_823310C0(ctx, base);  // the frame task's render call
     g_pair_render = false;
     g_pacer.render_next = false;
   } else {
-    WaitSecondVblank();
-    g_pacer.render_next = true;
+    g_pacer.render_next = FinishSkippedPass();
   }
   if (diag) {
     d.frames++;
     if (d.renders.load() == renders_before) d.skipped++;
     FrameDiagTick(base);
   }
+  SpeedLeave(base);
 }
 
 REX_HOOK_RAW(sub_823310C0) {
   if (blitz::Settings().frame_diag.Get()) g_frame_diag.renders++;
+  const auto start = SpeedLine::Clock::now();
   __imp__sub_823310C0(ctx, base);
+  g_speed.draw_time += SpeedLine::Clock::now() - start;
+  ++g_speed.draws;
 }
 
 REX_HOOK_RAW(sub_82333680) {
