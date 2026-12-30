@@ -109,3 +109,7 @@ whether other work was running on the PC is not recorded. Repeat in reverse orde
 Reversed pair (on, then off), other programs using about 4 cores before it: on 60.0 steps/s and 30
 pictures/s (p5 58.8), off 59.2 and 29.1 (p5 50.5). The first pair's large gap did NOT repeat, so no
 gain under a processor limit is established. Both pairs: catch-up on was not worse (pass).
+
+User play test (release-like settings, 30 mode, 30 +-4 ms delay, catch-up at its default): "seemed ok".
+Log: 159 s in play, median 60 steps/s (p5 58.1), 20 pictures/s, no stops. Controller worked when the
+user started it by double-click (not when started from the background).

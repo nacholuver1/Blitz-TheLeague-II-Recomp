@@ -65,6 +65,15 @@
       "defaults": { "blitz/frame_mode": "\"60\"" }
     },
     {
+      "id": "frame_catchup", "label": "30 fps catch-up", "group": "Video",
+      "help": "30 fps mode on slow PCs. On: the game keeps full speed, with choppier movement. Off: it slows down instead.",
+      "choices": [
+        { "label": "On", "set": { "blitz/frame_catchup": "true" } },
+        { "label": "Off", "set": { "blitz/frame_catchup": "false" } }
+      ],
+      "defaults": { "blitz/frame_catchup": "true" }
+    },
+    {
       "id": "aa", "label": "Anti-aliasing", "group": "Video",
       "help": "FXAA smooths jagged edges.",
       "choices": [
