@@ -115,3 +115,5 @@ Log: 159 s in play, median 60 steps/s (p5 58.1), 20 pictures/s, no stops. Contro
 user started it by double-click (not when started from the background).
 
 1.3.1 release package (fresh copy, first-run setup): user tested, "It works".
+1.3.1: Windows exe VT 0/70. Linux blitz2 (e52702...) flagged 1/65, Microsoft Wacatac.B!ml. Publishing held;
+nothing pushed. Flagged copy: work/flagged_1.3.1/.
