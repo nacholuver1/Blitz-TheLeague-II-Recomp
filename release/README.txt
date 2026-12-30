@@ -72,6 +72,11 @@ Settings
   40 fps there) and 4x still work from the command line
   (--gpu.resolution_scale_x=3 --gpu.resolution_scale_y=3) for much faster
   GPUs.
+  On a PC that can't hold 60 fps, set "Frame rate: 30 fps": the game keeps
+  full speed with 30 pictures a second. "30 fps catch-up: On" (the default)
+  also keeps full speed when the PC can't even draw 30, by skipping more
+  pictures; movement then looks choppier. Off lets the game slow down
+  instead. It is not used with LAN play.
   "Intro video: Skip" skips the opening logo video at startup.
   "Unlock all extras: On" shows every bonus mode, touchdown code, concept art
   piece and movie as unlocked. Your save keeps only what you really earned,
@@ -119,6 +124,9 @@ Command-line options (every setting in blitz2.toml works as --section.name=value
                               upscaling, AMD CAS sharpening, or plain (default)
   --blitz.aspect_ratio=21:9|32:9|16:9   ultrawide: widens the 3D view (the HUD
                               keeps its layout and is stretched to fit)
+  --blitz.frame_mode=30|60    frame rate (default 60)
+  --blitz.frame_catchup=false no catch-up in 30 fps mode
+  --blitz.loading_redraw_fix=false   the game's own loading-screen redraws
   --blitz.smart_wait=false    the Xbox's busy waits (more CPU; for testing)
   --blitz.wait_spin_us=100 --blitz.wait_sleep_us=100   smart wait timing
   --blitz.save_backups=10     save backups kept (0: off)
@@ -141,6 +149,9 @@ Everything stays in this folder
   and DLLs over the old ones; keep game\, user\, save_backups\ and blitz2.toml.
 
 Known issues
+  - A rare shutdown during play has been reported and its cause is not known
+    yet. If it happens, use "Make a bug report" after the next start and
+    attach the file.
   - The first time a new effect appears there can be a short stutter while its
     shader compiles (cached afterwards).
   - Linux has been tested under WSL2 only; reports from real Linux / Steam Deck

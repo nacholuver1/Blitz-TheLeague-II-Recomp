@@ -214,6 +214,8 @@ std::string Settings() {
       "gpu.resolution_scale_x",
       "ui.fullscreen",
       "blitz.frame_mode",
+      "blitz.frame_catchup",
+      "blitz.loading_redraw_fix",
       "gpu.vsync",
       "gpu.vulkan.vsync_relaxed",
       "gpu.xenos.late_frame_vblank",

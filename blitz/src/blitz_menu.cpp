@@ -87,6 +87,7 @@ enum Row {
   kDisplayMode,
   kRenderRes,
   kFrameRate,
+  kCatchUp,
   kAntiAlias,
   kUpscaling,
   kFiltering,
@@ -108,11 +109,11 @@ enum Row {
 };
 
 const std::vector<Row> kLauncherRows = {
-    kStartGame, kUpdates, kDisplayMode, kRenderRes,  kFrameRate, kAntiAlias,  kUpscaling, kFiltering,
+    kStartGame, kUpdates, kDisplayMode, kRenderRes,  kFrameRate, kCatchUp, kAntiAlias, kUpscaling, kFiltering,
     kAspect,    kScreenShape, kVolume,  kMuteUnfocused, kAudioBuffer, kFpsCounter,
     kSmartWait, kLauncherAtStart, kSkipIntro, kUnlockAll, kLanPlay, kBugReport, kQuit};
 const std::vector<Row> kInGameRows = {
-    kDisplayMode, kRenderRes,  kFrameRate,  kAntiAlias,   kUpscaling, kFiltering,
+    kDisplayMode, kRenderRes,  kFrameRate,  kCatchUp,  kAntiAlias, kUpscaling, kFiltering,
     kAspect,      kScreenShape, kVolume,     kMuteUnfocused, kAudioBuffer,  kFpsCounter,
     kSmartWait, kLauncherAtStart, kSkipIntro, kUnlockAll, kLanPlay,
     kLanRecords, kBugReport, kCloseMenu, kQuit};
@@ -192,6 +193,7 @@ const char* Label(Row row) {
     case kDisplayMode: return "Display mode";
     case kRenderRes: return "Render resolution";
     case kFrameRate: return "Frame rate";
+    case kCatchUp: return "30 fps catch-up";
     case kAntiAlias: return "Anti-aliasing";
     case kUpscaling: return "Upscaling";
     case kScreenShape: return "Screen shape";
@@ -248,6 +250,7 @@ const char* Note(Row row) {
     case kDisplayMode: return "Borderless fullscreen or a window.";
     case kRenderRes: return "Below 60 fps the game is in slow motion: pick the highest that holds 60.";
     case kFrameRate: return "30: full game speed on PCs that can't hold 60 (two game steps per frame).";
+    case kCatchUp: return "30 fps mode on slow PCs. On: full speed, choppier. Off: slows down instead.";
     case kAntiAlias: return "FXAA smooths jagged edges.";
     case kUpscaling: return "Sharper scaling to your screen. FSR shines at 1x on a big screen.";
     case kScreenShape: return "Ultrawide widens the 3D view; the HUD is stretched to fit.";
@@ -303,6 +306,7 @@ std::string Value(Row row) {
       return std::string(kRenderLabels[ScaleIndex()]) +
              (ScaleIndex() + 1 > kMenuMaxScale ? " (custom)" : "");
     case kFrameRate: return GetText("blitz.frame_mode") == "30" ? "30 fps" : "60 fps (original)";
+    case kCatchUp: return GetBool("blitz.frame_catchup") ? "On" : "Off";
     case kAntiAlias: return kAALabels[AAIndex()];
     case kUpscaling: return kUpscaleLabels[UpscaleIndex()];
     case kScreenShape: return kShapeLabels[ShapeIndex()];
@@ -638,6 +642,7 @@ class BlitzMenu final : public rex::ui::IDialog {
         break;
       }
       case kFrameRate: Set("blitz.frame_mode", GetText("blitz.frame_mode") == "30" ? "60" : "30"); break;
+      case kCatchUp: SetBool("blitz.frame_catchup", !GetBool("blitz.frame_catchup")); break;
       case kAntiAlias:
         Set("gpu.xenos.swap_post_effect", kAAValues[Wrap(AAIndex(), dir, kAACount)]);
         break;

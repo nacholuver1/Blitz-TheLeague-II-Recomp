@@ -96,6 +96,13 @@ class BlitzSettings : public rex::SettingOwner {
               "Diagnostic: log the frame task once a second (passes, renders skipped, game "
               "steps, presents, game mode)",
               rex::kNoSave);
+  REX_SETTING(bool, frame_catchup, true,
+              "30 fps mode: on a PC that can't draw 30 pictures a second, run up "
+              "to four game steps per picture so the game keeps full speed (not used with LAN play)");
+  REX_SETTING(bool, loading_redraw_fix, true,
+              "Fix for loading screens that seem stuck on slow PCs: after a slow redraw of the "
+              "loading screen, wait the game's own 30 ms before the next one (false: the game's "
+              "own timing)");
   REX_SETTING(std::string, frame_mode, "60",
               "Frame rate: 60 (the game's own) or 30 (two game steps per drawn frame, locked to "
               "every other vblank: full game speed on PCs that can't hold 60). Not set: the "
